@@ -42,7 +42,12 @@ public class HolidaysModel : PageModel
 
     public IReadOnlyList<HolidayDefinition> Holidays { get; private set; } = Array.Empty<HolidayDefinition>();
 
+    public const string SelectedHolidayKey = "HolidaySelected";
+
     public string SearchFolder { get; private set; } = string.Empty;
+
+    /// <summary>The holiday picked in the Find form.</summary>
+    public HolidayDefinition? SelectedHoliday { get; private set; }
 
     public HolidaySearch? Search { get; private set; }
 
@@ -94,9 +99,30 @@ public class HolidaysModel : PageModel
             return $"Removed {name}. Movies you confirmed for it are still remembered if you add it again.";
         });
 
-    public Task<IActionResult> OnPostFindAsync(string holiday, string? searchFolder) =>
+    /// <summary>
+    /// Searches for the holiday's movies. The holiday's folder is entered in
+    /// the same form, so a new or changed folder is saved first; what the
+    /// owner typed is kept for the page even when the search is refused.
+    /// </summary>
+    public Task<IActionResult> OnPostFindAsync(string holiday, string? searchFolder, string? destinationFolder) =>
         ExclusiveAsync(FindAction, async () =>
         {
+            TempData[SelectedHolidayKey] = holiday;
+
+            if (!string.IsNullOrWhiteSpace(searchFolder))
+                _store.SetLastSearchFolder(searchFolder.Trim());
+
+            var definition = _store.GetHoliday(holiday)
+                             ?? throw new InvalidOperationException($"There is no holiday named '{holiday}'.");
+            var folder = destinationFolder?.Trim() ?? string.Empty;
+
+            if (destinationFolder != null &&
+                !string.Equals(folder, definition.DestinationFolder, StringComparison.OrdinalIgnoreCase))
+            {
+                definition.DestinationFolder = folder;
+                _store.SaveHoliday(definition);
+            }
+
             var search = await _holidays.FindAsync(
                 holiday,
                 searchFolder ?? string.Empty,
@@ -174,6 +200,11 @@ public class HolidaysModel : PageModel
 
         var state = _holidays.State;
         Search = state.Search;
+
+        var selectedName = TempData[SelectedHolidayKey] as string ?? Search?.HolidayName;
+        SelectedHoliday = Holidays.FirstOrDefault(holiday =>
+                              string.Equals(holiday.Name, selectedName, StringComparison.OrdinalIgnoreCase))
+                          ?? Holidays.FirstOrDefault();
         LastRun = state.LastRun;
         CanMove = state.Approval != null &&
                   !state.Approval.IsExpired(DateTime.UtcNow) &&
