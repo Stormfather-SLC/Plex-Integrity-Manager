@@ -14,7 +14,7 @@ namespace PIM.Infrastructure.Services
     /// Plex Media Server. The Plex library is loaded once per service instance,
     /// then reused for every movie checked during the current conflict-detection pass.
     /// </summary>
-    public class PlexLibraryConflictService : IPlexLibraryConflictService
+    public class PlexLibraryConflictService : IPlexLibraryConflictService, IPlexLibraryIndex
     {
         private const int PageSize = 500;
         private const string StandardEditionKey = "<standard>";
@@ -85,6 +85,41 @@ namespace PIM.Infrastructure.Services
             }
 
             return FindConflict(movie);
+        }
+
+        public string? GetUnavailableReason()
+        {
+            if (!IsEnabled())
+                return "The Plex library check is turned off.";
+
+            EnsureLibraryLoaded();
+
+            if (!string.IsNullOrWhiteSpace(_loadError))
+                return $"Plex could not be read: {_loadError}";
+
+            return _libraryEntries.Count == 0
+                ? "Plex returned no movies."
+                : null;
+        }
+
+        public PlexTrackedMovie? FindTrackedFile(string filePath)
+        {
+            if (GetUnavailableReason() != null)
+                return null;
+
+            var path = NormalizePath(filePath);
+            var entry = string.IsNullOrWhiteSpace(path)
+                ? null
+                : _libraryEntries.FirstOrDefault(candidate => EntryContainsPath(candidate, path));
+
+            return entry == null
+                ? null
+                : new PlexTrackedMovie(
+                    entry.Title,
+                    entry.Year,
+                    entry.ImdbId,
+                    entry.Summary,
+                    entry.LibraryTitle);
         }
 
         private PlexLibraryConflictResult FindConflict(Movie movie)
@@ -500,7 +535,8 @@ namespace PIM.Infrastructure.Services
                 NormalizeEdition(edition),
                 paths,
                 files,
-                libraryTitle);
+                libraryTitle,
+                string.IsNullOrWhiteSpace(item.Summary) ? null : item.Summary.Trim());
         }
 
         private static bool IdentityMatches(
@@ -655,7 +691,8 @@ namespace PIM.Infrastructure.Services
             string EditionKey,
             IReadOnlyList<string> Paths,
             IReadOnlyList<PlexFile> Files,
-            string? LibraryTitle);
+            string? LibraryTitle,
+            string? Summary = null);
 
         /// <summary>One media file Plex reports for a library item.</summary>
         private sealed record PlexFile(
@@ -715,6 +752,10 @@ namespace PIM.Infrastructure.Services
 
             [JsonPropertyName("editionTitle")]
             public string? EditionTitle { get; set; }
+
+            /// <summary>The plot Plex shows for the movie.</summary>
+            [JsonPropertyName("summary")]
+            public string? Summary { get; set; }
 
             [JsonPropertyName("Guid")]
             public List<PlexGuidDto>? Guids { get; set; }

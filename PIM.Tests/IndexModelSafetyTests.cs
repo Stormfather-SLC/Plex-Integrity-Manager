@@ -1380,7 +1380,8 @@ public sealed partial class IndexModelSafetyTests
             bool dryRun,
             string destinationRoot,
             IReadOnlyCollection<Movie>? notApproved = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string? sourceRoot = null)
         {
             OnExecute?.Invoke();
             DryRunFlags.Add(dryRun);

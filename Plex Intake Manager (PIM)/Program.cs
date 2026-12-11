@@ -54,6 +54,14 @@ builder.Services.AddSingleton<SourceCleanupStatus>();
 builder.Services.AddScoped<PreviewTreeService>();
 builder.Services.AddScoped<IDryRunPreviewService, DryRunPreviewService>();
 
+// Holiday Movies page. The Plex index and OMDb plot lookups are read-only;
+// holidays and the owner's confirmed movies are saved in the settings folder.
+builder.Services.AddHttpClient<IPlexLibraryIndex, PlexLibraryConflictService>();
+builder.Services.AddHttpClient<IMoviePlotService, OmdbPlotService>();
+builder.Services.AddSingleton<IHolidayStore>(_ => new JsonHolidayStore(userSettingsDirectory));
+builder.Services.AddSingleton<HolidayWorkflowState>();
+builder.Services.AddScoped<HolidayMoviesService>();
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())

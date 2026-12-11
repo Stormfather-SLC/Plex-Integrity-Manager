@@ -9,7 +9,7 @@ Preserve existing behavior unless the task explicitly changes it. Investigate th
 ## Stack and repository map
 
 - `Plex Integrity Manager (PIM).sln`: application solution containing the web, Core, Application, Infrastructure, and `PIM.Tests` projects.
-- `Plex Intake Manager (PIM)/`: `PIM.Web`, a .NET 8 ASP.NET Core Razor Pages app. `Program.cs` is the composition root; `Pages/Index.*` owns the scan/identify/dry-run/commit workflow; `Pages/DestinationProfiles.*` manages destination profiles; `Services/` contains preview-tree, dry-run-preview, and JSON profile-storage services.
+- `Plex Intake Manager (PIM)/`: `PIM.Web`, a .NET 8 ASP.NET Core Razor Pages app. `Program.cs` is the composition root; `Pages/Index.*` owns the scan/identify/dry-run/commit workflow; `Pages/DestinationProfiles.*` manages destination profiles; `Pages/Holidays.*` is the separate Holiday Movies workflow (find, confirm, dry run and move confirmed movies into a holiday folder through `HolidayMoviesService` in Infrastructure); `Services/` contains preview-tree, dry-run-preview, and JSON profile-storage services.
 - `PIM.Core/`: domain models and service interfaces. `Models/Movies.cs` contains movie identity, review, conflict, approval, and Plex naming state. `Models/DestinationProfiles.cs` contains configurable organization levels and path results.
 - `PIM.Infrastructure/`: filesystem scanning, filename parsing, OMDb metadata, destination building/conflict checks, Plex library validation, duplicate decisions, and live rename/move execution.
 - `PIM.Application/`: currently a thin placeholder project; do not assume application orchestration lives here.
