@@ -125,7 +125,8 @@ namespace PIM.Infrastructure.Services
             bool dryRun,
             string destinationRoot,
             IReadOnlyCollection<Movie>? notApproved = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string? sourceRoot = null)
         {
             movies ??= new List<Movie>();
             notApproved ??= Array.Empty<Movie>();
@@ -532,7 +533,9 @@ namespace PIM.Infrastructure.Services
                     _progress.Message = "Removing empty source folders...";
 
                     var cleanupResult = RemoveEmptyCommittedSourceFolders(
-                        _configuration["PIM:ScanPath"] ?? string.Empty,
+                        string.IsNullOrWhiteSpace(sourceRoot)
+                            ? _configuration["PIM:ScanPath"] ?? string.Empty
+                            : sourceRoot,
                         committedSourceDirectories,
                         movies.Concat(notApproved),
                         removedFolder => RecordBestEffort(new OperationJournalEntry(

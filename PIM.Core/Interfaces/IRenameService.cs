@@ -31,12 +31,18 @@ namespace PIM.Core.Interfaces
         /// It is honoured only between files, so a file is either moved
         /// completely or not started. Files not reached are recorded in the
         /// journal and left exactly where they are.
+        ///
+        /// <paramref name="sourceRoot"/> is the folder the movies were scanned
+        /// from, used to tidy up emptied source folders after a live commit
+        /// (with all of the usual cleanup protections). When null, the
+        /// configured scan folder (PIM:ScanPath) is used.
         /// </summary>
         RenameRunOutcome ExecuteChanges(
             List<Movie> movies,
             bool dryRun,
             string destinationRoot,
             IReadOnlyCollection<Movie>? notApproved = null,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            string? sourceRoot = null);
     }
 }

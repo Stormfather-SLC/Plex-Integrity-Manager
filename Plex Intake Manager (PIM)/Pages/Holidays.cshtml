@@ -1,0 +1,352 @@
+@page
+@model PIM.Web.Pages.HolidaysModel
+@using PIM.Core.Models
+@{
+    ViewData["Title"] = "Holiday Movies";
+    var search = Model.Search;
+    var run = Model.LastRun;
+    var message = TempData["HolidayMessage"] as string;
+    var messageIsError = TempData["HolidayMessageIsError"] is bool isError && isError;
+    var holidayName = search?.HolidayName ?? "holiday";
+}
+
+<style>
+    .holiday-panel {
+        border: 1px solid #dfe3e8;
+        border-radius: .6rem;
+        background: #fff;
+        padding: 1rem;
+        margin-bottom: 1rem;
+    }
+
+    .holiday-table td, .holiday-table th {
+        vertical-align: top;
+    }
+
+    .holiday-path {
+        font-family: Consolas, monospace;
+        font-size: .8rem;
+        word-break: break-all;
+        color: #555;
+    }
+
+    .holiday-chip {
+        display: inline-block;
+        padding: .1rem .5rem;
+        border-radius: 1rem;
+        font-size: .78rem;
+        font-weight: 600;
+    }
+
+    .chip-suggested { background: #fff3cd; color: #7a5b00; }
+    .chip-confirmed { background: #d1e7dd; color: #0f5132; }
+    .chip-unidentified { background: #e2e3e5; color: #41464b; }
+    .chip-elsewhere { background: #cfe2ff; color: #084298; }
+    .chip-rejected { background: #f8d7da; color: #842029; }
+    .chip-other { background: #f1f3f5; color: #495057; }
+</style>
+
+<h1 class="h3 mb-1">Holiday Movies</h1>
+<p class="text-muted">
+    Find movies for one holiday, confirm the ones that belong, and move only those into the holiday's folder.
+    PIM suggests movies whose title or plot mentions the holiday; nothing is moved until you confirm it,
+    run a dry run, and press Move.
+</p>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="alert @(messageIsError ? "alert-warning" : "alert-info")">@message</div>
+}
+
+@if (Model.LoadError != null)
+{
+    <div class="alert alert-danger">@Model.LoadError</div>
+}
+
+<div class="holiday-panel">
+    <h2 class="h5">1. Find holiday movies</h2>
+    <form method="post" asp-page-handler="Find" class="row g-2 align-items-end" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').innerText = 'Searching…';">
+        <div class="col-md-3">
+            <label class="form-label small" for="holiday">Holiday</label>
+            <select class="form-select" id="holiday" name="holiday">
+                @foreach (var holiday in Model.Holidays)
+                {
+                    <option value="@holiday.Name" selected="@(string.Equals(holiday.Name, search?.HolidayName, StringComparison.OrdinalIgnoreCase))">@holiday.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label small" for="searchFolder">Folder to search (for example your main movie library)</label>
+            <input class="form-control" id="searchFolder" name="searchFolder" value="@(search?.SearchFolder ?? Model.SearchFolder)" placeholder="G:\[PLEX]\Movies" />
+        </div>
+        <div class="col-md-3">
+            <button type="submit" class="btn btn-primary w-100">Find movies</button>
+        </div>
+    </form>
+    <div class="form-text">Searching only reads file names and Plex's library listing. It changes nothing.</div>
+</div>
+
+@if (search != null)
+{
+    <div class="holiday-panel">
+        <h2 class="h5">2. Confirm @search.HolidayName movies</h2>
+        <p class="small text-muted mb-2">
+            Searched <span class="holiday-path">@search.SearchFolder</span> at @search.FoundUtc.ToLocalTime().ToString("g"):
+            @search.Candidates.Count.ToString("N0") movie file(s).
+            Destination: <span class="holiday-path">@search.DestinationFolder</span>.
+            Your answers are saved by IMDb ID, so the next search remembers them.
+        </p>
+
+        @foreach (var note in search.Notes)
+        {
+            <div class="alert alert-warning py-2 small">@note</div>
+        }
+
+        <div class="d-flex flex-wrap gap-2 mb-2 small">
+            <span class="holiday-chip chip-suggested">Suggested: @Model.CountOf("suggested")</span>
+            <span class="holiday-chip chip-confirmed">Confirmed: @Model.CountOf("confirmed")</span>
+            <span class="holiday-chip chip-unidentified">Not identified: @Model.CountOf("unidentified")</span>
+            @if (Model.CountOf("elsewhere") > 0)
+            {
+                <span class="holiday-chip chip-elsewhere">In another holiday folder: @Model.CountOf("elsewhere")</span>
+            }
+            @if (Model.ShowAll)
+            {
+                <a class="ms-auto" asp-page="/Holidays" asp-route-showAll="false">Show only suggested and confirmed movies</a>
+            }
+            else
+            {
+                <a class="ms-auto" asp-page="/Holidays" asp-route-showAll="true">Show every movie (to confirm one PIM did not suggest)</a>
+            }
+        </div>
+
+        @if (Model.ShowAll)
+        {
+            <input class="form-control form-control-sm mb-2" id="holidayFilter" placeholder="Filter by title…" oninput="filterHolidayRows(this.value)" />
+        }
+
+        @if (Model.Rows.Count == 0)
+        {
+            <p class="text-muted">No movie mentions @search.HolidayName words and none is confirmed yet. Use "Show every movie" to confirm one by hand.</p>
+        }
+        else
+        {
+            <table class="table table-sm holiday-table">
+                <thead>
+                    <tr>
+                        <th style="width: 12rem">Status</th>
+                        <th>Movie</th>
+                        <th style="width: 15rem"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Rows)
+                    {
+                        var movie = row.Candidate.Movie;
+                        <tr data-title="@((movie.Title ?? movie.FileName ?? string.Empty).ToLowerInvariant())">
+                            <td>
+                                @switch (row.Category)
+                                {
+                                    case "suggested":
+                                        <span class="holiday-chip chip-suggested">Suggested</span>
+                                        break;
+                                    case "confirmed":
+                                        <span class="holiday-chip chip-confirmed">@search.HolidayName movie</span>
+                                        break;
+                                    case "unidentified":
+                                        <span class="holiday-chip chip-unidentified">Not identified</span>
+                                        break;
+                                    case "elsewhere":
+                                        <span class="holiday-chip chip-elsewhere">In the @row.Candidate.AlreadyInHolidayFolder folder</span>
+                                        break;
+                                    case "rejected":
+                                        <span class="holiday-chip chip-rejected">Not @search.HolidayName</span>
+                                        break;
+                                    default:
+                                        <span class="holiday-chip chip-other">No match</span>
+                                        break;
+                                }
+                                @if (row.Candidate.Match != null)
+                                {
+                                    <div class="small text-muted mt-1">@row.Candidate.Match.Field mentions “@row.Candidate.Match.Keyword”</div>
+                                }
+                            </td>
+                            <td>
+                                <div class="fw-semibold">
+                                    @(movie.Title ?? movie.FileName)
+                                    @if (movie.Year.HasValue)
+                                    {
+                                        <span>(@movie.Year)</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(movie.ImdbId))
+                                    {
+                                        <span class="text-muted small">@movie.ImdbId</span>
+                                    }
+                                </div>
+                                <div class="holiday-path">@movie.OriginalFilePath</div>
+                                <div class="small text-muted">Identified from: @row.Candidate.IdentitySource</div>
+                                @if (movie.HasError)
+                                {
+                                    <div class="small text-danger">@movie.ErrorMessage</div>
+                                }
+                                else if (row.Category == "unidentified")
+                                {
+                                    <div class="small text-danger">PIM can't tell which movie this is. Identify it in the main workflow (Scan &amp; Results) first.</div>
+                                }
+                                @if (row.Candidate.PlotProblem != null && row.Category != "other")
+                                {
+                                    <div class="small text-muted">Plot not checked: @row.Candidate.PlotProblem</div>
+                                }
+                            </td>
+                            <td>
+                                @if (row.Candidate.IsIdentified && row.Candidate.AlreadyInHolidayFolder == null)
+                                {
+                                    <form method="post" asp-page-handler="Decide" asp-route-showAll="@Model.ShowAll" class="d-flex gap-1 flex-wrap">
+                                        <input type="hidden" name="movieId" value="@movie.Id" />
+                                        @if (row.Tag != HolidayTagState.Confirmed)
+                                        {
+                                            <button class="btn btn-sm btn-success" name="decision" value="confirm">Confirm</button>
+                                        }
+                                        @if (row.Tag != HolidayTagState.Rejected)
+                                        {
+                                            <button class="btn btn-sm btn-outline-secondary" name="decision" value="reject">Not @search.HolidayName</button>
+                                        }
+                                        @if (row.Tag != HolidayTagState.Undecided)
+                                        {
+                                            <button class="btn btn-sm btn-link" name="decision" value="clear">Undo</button>
+                                        }
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="holiday-panel">
+        <h2 class="h5">3. Dry run, then move</h2>
+        <p class="small mb-2">
+            Each confirmed movie moves to
+            <span class="holiday-path">@search.DestinationFolder\Title (Year) {imdb-tt…}\Title (Year) {imdb-tt…}.ext</span>.
+            Nothing else in the searched folder is touched. The dry run changes nothing; Move is allowed only
+            if the plan still matches a dry run from the last 30 minutes.
+        </p>
+        <div class="alert alert-light border small">
+            <strong>Before the first move:</strong> in Plex, turn off <em>Empty trash automatically after every scan</em>
+            for the library the movies are leaving, then scan the @search.HolidayName library before emptying the trash.
+            Plex sees a moved movie as removed in one place and added in another; collections, labels and custom
+            edits on the old entry don't come along. Try it with one movie first. Subtitle files next to a movie are not moved.
+        </div>
+        <div class="d-flex gap-2">
+            <form method="post" asp-page-handler="DryRun" asp-route-showAll="@Model.ShowAll">
+                <button class="btn btn-outline-primary" disabled="@search.IsSpent">Dry run</button>
+            </form>
+            @if (Model.CanMove && run is { DryRun: true })
+            {
+                <form method="post" asp-page-handler="Move" asp-route-showAll="@Model.ShowAll"
+                      data-prompt="Move @run.ApprovedCount file(s) into @search.DestinationFolder? This moves files in your library." onsubmit="return confirm(this.dataset.prompt);">
+                    <button class="btn btn-danger">Move @run.ApprovedCount file(s)</button>
+                </form>
+            }
+        </div>
+
+        @if (run != null)
+        {
+            <div class="alert @(run.Refused ? "alert-warning" : "alert-info") mt-3 mb-2">@run.Message</div>
+            @if (!string.IsNullOrWhiteSpace(run.JournalLocation))
+            {
+                <div class="small text-muted mb-2">Record of this run: <span class="holiday-path">@run.JournalLocation</span></div>
+            }
+            @if (run.Planned.Count > 0)
+            {
+                <table class="table table-sm holiday-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 12rem">Result</th>
+                            <th>From → To</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var movie in run.Planned)
+                        {
+                            var moving = HolidaysModel.WillMove(movie);
+                            <tr>
+                                <td>
+                                    @if (movie.Status == "Committed")
+                                    {
+                                        <span class="holiday-chip chip-confirmed">Moved</span>
+                                    }
+                                    else if (moving && run.DryRun)
+                                    {
+                                        <span class="holiday-chip chip-confirmed">Would move</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="holiday-chip chip-rejected">Won't move</span>
+                                        <div class="small text-danger mt-1">@HolidaysModel.DescribeResult(movie)</div>
+                                    }
+                                </td>
+                                <td>
+                                    <div class="fw-semibold">@movie.Title (@movie.Year)</div>
+                                    <div class="holiday-path">@movie.OriginalFilePath</div>
+                                    @if (!string.IsNullOrWhiteSpace(movie.TargetPath))
+                                    {
+                                        <div class="holiday-path">→ @movie.TargetPath</div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        }
+    </div>
+}
+
+<div class="holiday-panel">
+    <h2 class="h5">Holidays</h2>
+    <p class="small text-muted">
+        Each holiday has its own folder (a normal Plex movie folder layout goes inside it) and the words that make
+        PIM suggest a movie. Words match whole words in the title or Plex/OMDb plot, so expect some suggestions you'll
+        turn down.
+    </p>
+    @foreach (var holiday in Model.Holidays)
+    {
+        <form method="post" asp-page-handler="SaveHoliday" class="border rounded p-2 mb-2">
+            <input type="hidden" name="name" value="@holiday.Name" />
+            <div class="row g-2">
+                <div class="col-md-2 fw-semibold pt-2">@holiday.Name</div>
+                <div class="col-md-4">
+                    <label class="form-label small">Folder</label>
+                    <input class="form-control form-control-sm" name="destinationFolder" value="@holiday.DestinationFolder" placeholder="G:\[PLEX]\Movies - Holiday\@holiday.Name" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small">Words to look for (comma separated)</label>
+                    <textarea class="form-control form-control-sm" name="keywords" rows="2">@string.Join(", ", holiday.Keywords)</textarea>
+                </div>
+            </div>
+            <div class="d-flex gap-2 mt-2">
+                <button class="btn btn-sm btn-primary">Save @holiday.Name</button>
+                <button class="btn btn-sm btn-outline-danger" asp-page-handler="RemoveHoliday"
+                        data-prompt="Remove @holiday.Name from the list? Its folder and files are not touched." onclick="return confirm(this.dataset.prompt);">Remove</button>
+            </div>
+        </form>
+    }
+    <form method="post" asp-page-handler="AddHoliday" class="d-flex gap-2 mt-2">
+        <input class="form-control form-control-sm" style="max-width: 16rem" name="newName" placeholder="Another holiday, e.g. Thanksgiving" />
+        <button class="btn btn-sm btn-outline-primary">Add holiday</button>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        function filterHolidayRows(text) {
+            const needle = text.trim().toLowerCase();
+            document.querySelectorAll('tr[data-title]').forEach(row => {
+                row.style.display = !needle || row.dataset.title.includes(needle) ? '' : 'none';
+            });
+        }
+    </script>
+}
