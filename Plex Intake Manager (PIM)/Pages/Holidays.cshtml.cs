@@ -66,16 +66,19 @@ public class HolidaysModel : PageModel
         Load();
     }
 
-    public IActionResult OnPostSaveHoliday(string name, string? destinationFolder, string? keywords) =>
+    /// <summary>
+    /// Saves a holiday's words. Its folder is set only in the Find form, so
+    /// it is never changed here.
+    /// </summary>
+    public IActionResult OnPostSaveHoliday(string name, string? keywords) =>
         Exclusive(SettingsAction, () =>
         {
             var existing = _store.GetHoliday(name)
                            ?? throw new InvalidOperationException($"There is no holiday named '{name}'.");
 
-            existing.DestinationFolder = destinationFolder?.Trim() ?? string.Empty;
             existing.Keywords = SplitKeywords(keywords);
             _store.SaveHoliday(existing);
-            return $"Saved {existing.Name}.";
+            return $"Saved the words for {existing.Name}.";
         });
 
     public IActionResult OnPostAddHoliday(string? newName) =>
@@ -87,7 +90,7 @@ public class HolidaysModel : PageModel
                 throw new InvalidOperationException($"{name} is already in the list.");
 
             _store.SaveHoliday(new HolidayDefinition { Name = name });
-            return $"Added {name}. Set its folder and keywords below.";
+            return $"Added {name}. Pick it in Find holiday movies to set its folder; its words are below.";
         });
 
     public IActionResult OnPostRemoveHoliday(string name) =>

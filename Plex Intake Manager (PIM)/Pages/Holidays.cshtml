@@ -317,9 +317,8 @@
 <div class="holiday-panel">
     <h2 class="h5">Holidays</h2>
     <p class="small text-muted">
-        Each holiday has its own folder (a normal Plex movie folder layout goes inside it) and the words that make
-        PIM suggest a movie. Words match whole words in the title or Plex/OMDb plot, so expect some suggestions you'll
-        turn down.
+        The words that make PIM suggest a movie for each holiday. They match whole words in the title or the Plex/OMDb
+        plot, so expect some suggestions you'll turn down. Each holiday's folder is set in Find holiday movies above.
     </p>
     @foreach (var holiday in Model.Holidays)
     {
@@ -328,11 +327,15 @@
             <div class="row g-2">
                 <div class="col-md-2 fw-semibold pt-2">@holiday.Name</div>
                 <div class="col-md-4">
-                    <label class="form-label small">Folder</label>
-                    <input class="form-control form-control-sm" name="destinationFolder" value="@holiday.DestinationFolder" />
+                    <div class="form-label small">Folder</div>
                     @if (string.IsNullOrWhiteSpace(holiday.DestinationFolder))
                     {
-                        <div class="form-text text-danger">Not set yet.</div>
+                        <div class="small text-muted">Not set yet. Enter it in Find holiday movies above.</div>
+                    }
+                    else
+                    {
+                        <div class="holiday-path">@holiday.DestinationFolder</div>
+                        <div class="small text-muted">Change it in Find holiday movies above.</div>
                     }
                 </div>
                 <div class="col-md-6">
@@ -341,7 +344,7 @@
                 </div>
             </div>
             <div class="d-flex gap-2 mt-2">
-                <button class="btn btn-sm btn-primary">Save @holiday.Name</button>
+                <button class="btn btn-sm btn-primary">Save words</button>
                 <button class="btn btn-sm btn-outline-danger" asp-page-handler="RemoveHoliday"
                         data-prompt="Remove @holiday.Name from the list? Its folder and files are not touched." onclick="return confirm(this.dataset.prompt);">Remove</button>
             </div>

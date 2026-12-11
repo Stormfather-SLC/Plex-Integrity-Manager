@@ -105,6 +105,19 @@ public sealed class HolidaysPageTests : IDisposable
         Assert.NotNull(_state.Search);
     }
 
+    [Fact]
+    public void SaveWords_KeepsTheFolderSetInTheFindForm()
+    {
+        _store.SaveHoliday(new HolidayDefinition { Name = "Christmas", DestinationFolder = ChristmasFolder, Keywords = { "Christmas" } });
+        var model = CreateModel();
+
+        model.OnPostSaveHoliday("Christmas", "Christmas, Santa, Grinch");
+
+        var christmas = _store.GetHoliday("Christmas")!;
+        Assert.Equal(ChristmasFolder, christmas.DestinationFolder);
+        Assert.Equal(new[] { "Christmas", "Santa", "Grinch" }, christmas.Keywords);
+    }
+
     private HolidaysModel CreateModel()
     {
         var configuration = new ConfigurationBuilder()
