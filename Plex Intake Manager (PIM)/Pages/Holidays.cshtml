@@ -68,22 +68,31 @@
     <form method="post" asp-page-handler="Find" class="row g-2 align-items-end" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').innerText = 'Searching…';">
         <div class="col-md-3">
             <label class="form-label small" for="holiday">Holiday</label>
-            <select class="form-select" id="holiday" name="holiday">
+            <select class="form-select" id="holiday" name="holiday" onchange="showHolidayFolder(this)">
                 @foreach (var holiday in Model.Holidays)
                 {
-                    <option value="@holiday.Name" selected="@(string.Equals(holiday.Name, search?.HolidayName, StringComparison.OrdinalIgnoreCase))">@holiday.Name</option>
+                    <option value="@holiday.Name" data-folder="@holiday.DestinationFolder"
+                            selected="@(string.Equals(holiday.Name, Model.SelectedHoliday?.Name, StringComparison.OrdinalIgnoreCase))">@holiday.Name</option>
                 }
             </select>
         </div>
-        <div class="col-md-6">
-            <label class="form-label small" for="searchFolder">Folder to search (for example your main movie library)</label>
-            <input class="form-control" id="searchFolder" name="searchFolder" value="@(search?.SearchFolder ?? Model.SearchFolder)" placeholder="G:\[PLEX]\Movies" />
+        <div class="col-md-9">
+            <label class="form-label small" for="searchFolder">Folder to search, for example your main movie library (G:\[PLEX]\Movies)</label>
+            <input class="form-control" id="searchFolder" name="searchFolder" value="@Model.SearchFolder" />
+        </div>
+        <div class="col-md-9">
+            <label class="form-label small" for="destinationFolder">
+                Put <span id="holidayFolderName">@(Model.SelectedHoliday?.Name ?? "holiday")</span> movies in, for example G:\[PLEX]\Movies - Holiday\<span id="holidayFolderExample">@(Model.SelectedHoliday?.Name ?? "Christmas")</span>
+            </label>
+            <input class="form-control" id="destinationFolder" name="destinationFolder" value="@Model.SelectedHoliday?.DestinationFolder" />
         </div>
         <div class="col-md-3">
             <button type="submit" class="btn btn-primary w-100">Find movies</button>
         </div>
     </form>
-    <div class="form-text">Searching only reads file names and Plex's library listing. It changes nothing.</div>
+    <div class="form-text">
+        Searching only reads file names and Plex's library listing, and nothing is moved. The holiday folder you enter here is saved for next time.
+    </div>
 </div>
 
 @if (search != null)
@@ -320,7 +329,11 @@
                 <div class="col-md-2 fw-semibold pt-2">@holiday.Name</div>
                 <div class="col-md-4">
                     <label class="form-label small">Folder</label>
-                    <input class="form-control form-control-sm" name="destinationFolder" value="@holiday.DestinationFolder" placeholder="G:\[PLEX]\Movies - Holiday\@holiday.Name" />
+                    <input class="form-control form-control-sm" name="destinationFolder" value="@holiday.DestinationFolder" />
+                    @if (string.IsNullOrWhiteSpace(holiday.DestinationFolder))
+                    {
+                        <div class="form-text text-danger">Not set yet.</div>
+                    }
                 </div>
                 <div class="col-md-6">
                     <label class="form-label small">Words to look for (comma separated)</label>
@@ -342,6 +355,13 @@
 
 @section Scripts {
     <script>
+        function showHolidayFolder(select) {
+            const option = select.options[select.selectedIndex];
+            document.getElementById('destinationFolder').value = option.dataset.folder || '';
+            document.getElementById('holidayFolderName').innerText = option.value;
+            document.getElementById('holidayFolderExample').innerText = option.value;
+        }
+
         function filterHolidayRows(text) {
             const needle = text.trim().toLowerCase();
             document.querySelectorAll('tr[data-title]').forEach(row => {
