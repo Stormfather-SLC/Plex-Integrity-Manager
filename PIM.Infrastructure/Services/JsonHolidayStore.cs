@@ -132,7 +132,7 @@ public sealed class JsonHolidayStore : IHolidayStore
         int? year)
     {
         if (string.IsNullOrWhiteSpace(holiday))
-            throw new ArgumentException("A holiday is required.", nameof(holiday));
+            throw new ArgumentException("A group is required.", nameof(holiday));
 
         var normalizedId = NormalizeImdbId(imdbId)
                            ?? throw new ArgumentException("A valid IMDb ID is required.", nameof(imdbId));
@@ -178,10 +178,10 @@ public sealed class JsonHolidayStore : IHolidayStore
         var name = holiday.Name?.Trim() ?? string.Empty;
 
         if (name.Length == 0)
-            throw new ArgumentException("A holiday needs a name.");
+            throw new ArgumentException("A group needs a name.");
 
         if (name.Length > 60)
-            throw new ArgumentException("A holiday name can be at most 60 characters.");
+            throw new ArgumentException("A group name can be at most 60 characters.");
 
         var folder = holiday.DestinationFolder?.Trim() ?? string.Empty;
 
@@ -190,7 +190,7 @@ public sealed class JsonHolidayStore : IHolidayStore
             if (!Path.IsPathFullyQualified(folder))
             {
                 throw new ArgumentException(
-                    $"The folder for {name} must be a full path, such as G:\\Movies - Holiday\\{name}.");
+                    $"The folder for {name} must be a full path, such as G:\\Movies - {name}.");
             }
 
             folder = Path.GetFullPath(folder)

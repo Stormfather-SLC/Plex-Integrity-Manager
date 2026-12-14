@@ -159,12 +159,12 @@ public sealed class HolidayMoviesService
         CancellationToken cancellationToken = default)
     {
         var holiday = _store.GetHoliday(holidayName)
-                      ?? throw new InvalidOperationException($"There is no holiday named '{holidayName}'.");
+                      ?? throw new InvalidOperationException($"There is no group named '{holidayName}'.");
 
         if (string.IsNullOrWhiteSpace(holiday.DestinationFolder))
         {
             throw new InvalidOperationException(
-                $"Enter the folder to put {holiday.Name} movies in (for example G:\\[PLEX]\\Movies - Holiday\\{holiday.Name}), then click Find movies.");
+                $"Enter the folder to put {holiday.Name} movies in (for example G:\\[PLEX]\\Movies - {holiday.Name}), then click Find movies.");
         }
 
         var folder = NormalizeFolder(searchFolder)
@@ -301,7 +301,7 @@ public sealed class HolidayMoviesService
     public void Decide(Guid movieId, HolidayTagState state)
     {
         var search = _state.Search
-                     ?? throw new InvalidOperationException("Search for holiday movies first.");
+                     ?? throw new InvalidOperationException("Find a group's movies first.");
         var candidate = search.Candidates.FirstOrDefault(item => item.Movie.Id == movieId)
                         ?? throw new InvalidOperationException("That movie is not in the current search.");
 
@@ -329,7 +329,7 @@ public sealed class HolidayMoviesService
     public HolidayRunReport Run(bool dryRun, CancellationToken cancellationToken = default)
     {
         var search = _state.Search
-                     ?? throw new InvalidOperationException("Search for holiday movies first.");
+                     ?? throw new InvalidOperationException("Find a group's movies first.");
 
         if (search.IsSpent)
         {
@@ -339,7 +339,7 @@ public sealed class HolidayMoviesService
 
         var holiday = _store.GetHoliday(search.HolidayName)
                       ?? throw new InvalidOperationException(
-                          $"The holiday '{search.HolidayName}' no longer exists. Search again.");
+                          $"The group '{search.HolidayName}' no longer exists. Search again.");
 
         if (!string.Equals(
                 NormalizeFolder(holiday.DestinationFolder),
