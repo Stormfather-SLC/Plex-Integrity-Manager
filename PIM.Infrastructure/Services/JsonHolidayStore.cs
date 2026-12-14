@@ -89,6 +89,84 @@ public sealed class JsonHolidayStore : IHolidayStore
         }
     }
 
+    /// <summary>
+    /// Renames in three writes so that no failure loses an answer: first the
+    /// answers are copied to the new name, then the holiday is renamed, then
+    /// the old name's copies are removed. If a later write fails, the answers
+    /// are still under whichever name the holiday has. Where the new name
+    /// already has an answer for a movie (from a group removed earlier), the
+    /// renamed holiday's answer wins.
+    /// </summary>
+    public int RenameHoliday(string name, string newName)
+    {
+        var target = newName?.Trim() ?? string.Empty;
+
+        lock (_sync)
+        {
+            var settings = LoadSettings();
+            var existing = FindHoliday(settings, name)
+                           ?? throw new InvalidOperationException($"There is no group named '{name}'.");
+            var source = existing.Name;
+
+            // Validates the new name the same way as a new holiday.
+            var renamed = Normalize(new HolidayDefinition
+            {
+                Name = target,
+                DestinationFolder = existing.DestinationFolder,
+                Keywords = existing.Keywords
+            });
+
+            var other = FindHoliday(settings, renamed.Name);
+
+            if (other != null && !ReferenceEquals(other, existing))
+                throw new InvalidOperationException($"{renamed.Name} is already in the list.");
+
+            var sameTagName = string.Equals(source, renamed.Name, StringComparison.OrdinalIgnoreCase);
+            var document = LoadTags();
+            var moving = document.Tags
+                .Where(tag => string.Equals(tag.Holiday, source, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (!sameTagName && moving.Count > 0)
+            {
+                var movingIds = moving.Select(tag => tag.ImdbId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                document.Tags.RemoveAll(tag =>
+                    string.Equals(tag.Holiday, renamed.Name, StringComparison.OrdinalIgnoreCase) &&
+                    movingIds.Contains(tag.ImdbId));
+                document.Tags.AddRange(moving.Select(tag => new HolidayTag
+                {
+                    ImdbId = tag.ImdbId,
+                    Holiday = renamed.Name,
+                    IsHolidayMovie = tag.IsHolidayMovie,
+                    Title = tag.Title,
+                    Year = tag.Year,
+                    DecidedUtc = tag.DecidedUtc
+                }));
+                Write(_tagsPath, document);
+            }
+
+            settings.Holidays[settings.Holidays.IndexOf(existing)] = renamed;
+            Write(_settingsPath, settings);
+
+            if (sameTagName)
+            {
+                // Only the capitals changed; answers match names without
+                // regard to case, so they already belong to the new name.
+                foreach (var tag in moving)
+                    tag.Holiday = renamed.Name;
+            }
+            else
+            {
+                document.Tags.RemoveAll(tag => moving.Contains(tag));
+            }
+
+            if (moving.Count > 0)
+                Write(_tagsPath, document);
+
+            return moving.Count;
+        }
+    }
+
     public string? GetLastSearchFolder()
     {
         lock (_sync)

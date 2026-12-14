@@ -18,6 +18,13 @@ public interface IHolidayStore
     /// <summary>Removes the holiday. Its saved tags are kept.</summary>
     bool RemoveHoliday(string name);
 
+    /// <summary>
+    /// Renames a holiday and moves its saved answers to the new name, so
+    /// confirmed and turned-down movies stay remembered. Its folder and
+    /// words are unchanged. Returns how many answers moved.
+    /// </summary>
+    int RenameHoliday(string name, string newName);
+
     string? GetLastSearchFolder();
 
     void SetLastSearchFolder(string folder);

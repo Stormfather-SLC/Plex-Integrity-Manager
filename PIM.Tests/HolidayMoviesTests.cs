@@ -415,6 +415,22 @@ public sealed class HolidayMoviesServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task RenamedGroup_KeepsItsConfirmedMovies_ForTheNextSearchAndDryRun()
+    {
+        await _service.FindAsync("Christmas", Library);
+        Confirm(ElfPath);
+
+        _store.RenameHoliday("Christmas", "Christmas Movies");
+        await _service.FindAsync("Christmas Movies", Library);
+        var before = SnapshotDisk();
+
+        var report = _service.Run(dryRun: true);
+
+        Assert.Equal(ElfTarget, Assert.Single(report.Planned).TargetPath);
+        Assert.Equal(before, SnapshotDisk());
+    }
+
+    [Fact]
     public async Task Move_WithoutADryRun_IsRefusedAndMovesNothing()
     {
         await _service.FindAsync("Christmas", Library);
