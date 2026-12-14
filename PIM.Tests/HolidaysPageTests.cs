@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Extensions.Configuration;
@@ -117,6 +118,110 @@ public sealed class HolidaysPageTests : IDisposable
         Assert.Equal(ChristmasFolder, christmas.DestinationFolder);
         Assert.Equal(new[] { "Christmas", "Santa", "Grinch" }, christmas.Keywords);
     }
+
+    [Fact]
+    public void Steps_BeforeAnySearch_FindIsCurrent_AndTheRestWait()
+    {
+        var model = CreateModel();
+        model.OnGet();
+
+        Assert.Equal(
+            new[] { StepState.Current, StepState.Waiting, StepState.Waiting, StepState.Waiting },
+            model.Steps.Select(step => step.State));
+    }
+
+    [Fact]
+    public async Task Steps_FollowTheFlow_FindReviewDryRunMove()
+    {
+        await CreateModel().OnPostFindAsync("Christmas", Library, ChristmasFolder);
+
+        var found = Reopen();
+        Assert.Equal(StepState.Done, found.StepFor(HolidaysModel.FindStep).State);
+        Assert.Equal(StepState.Current, found.StepFor(HolidaysModel.ReviewStep).State);
+        Assert.Equal(StepState.Waiting, found.StepFor(HolidaysModel.DryRunStep).State);
+
+        CreateModel().OnPostDecide(MovieId("Elf"), "confirm");
+
+        var confirmed = Reopen();
+        Assert.Equal(1, confirmed.ConfirmedCount);
+        Assert.Equal(StepState.Done, confirmed.StepFor(HolidaysModel.ReviewStep).State);
+        Assert.Equal(StepState.Current, confirmed.StepFor(HolidaysModel.DryRunStep).State);
+        Assert.Equal(StepState.Waiting, confirmed.StepFor(HolidaysModel.MoveStep).State);
+
+        CreateModel().OnPostDryRun();
+
+        var dryRun = Reopen();
+        Assert.True(dryRun.CanMove);
+        Assert.Equal(StepState.Done, dryRun.StepFor(HolidaysModel.DryRunStep).State);
+        Assert.Equal(StepState.Current, dryRun.StepFor(HolidaysModel.MoveStep).State);
+        Assert.False(dryRun.DryRunOutdated);
+    }
+
+    [Fact]
+    public async Task AnAnswerAfterTheDryRun_MarksTheDryRunOutOfDate_AndMoveWaits()
+    {
+        var other = Path.Combine(Library, "PG", "Home Alone (1990) {imdb-tt0099785}", "Home Alone (1990) {imdb-tt0099785}.mkv");
+        Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+        File.WriteAllBytes(other, new byte[] { 1, 2, 3 });
+
+        await CreateModel().OnPostFindAsync("Christmas", Library, ChristmasFolder);
+        CreateModel().OnPostDecide(MovieId("Elf"), "confirm");
+        CreateModel().OnPostDryRun();
+
+        CreateModel().OnPostDecide(MovieId("Home Alone"), "confirm");
+
+        var model = Reopen();
+        Assert.True(model.DryRunOutdated);
+        Assert.False(model.CanMove);
+        Assert.Equal(StepState.Current, model.StepFor(HolidaysModel.DryRunStep).State);
+        Assert.Contains("answers changed", model.StepFor(HolidaysModel.DryRunStep).Detail);
+        Assert.Equal(StepState.Waiting, model.StepFor(HolidaysModel.MoveStep).State);
+    }
+
+    [Fact]
+    public async Task Find_ShowsItsResultInTheReviewStep_AndARefusalInTheFindStep()
+    {
+        var model = CreateModel();
+        var found = Assert.IsType<RedirectToPageResult>(await model.OnPostFindAsync("Christmas", Library, ChristmasFolder));
+
+        Assert.Equal("step-review", found.Fragment);
+        Assert.Equal(HolidaysModel.ReviewStep, model.TempData[HolidaysModel.MessageStepKey]);
+
+        var refusedModel = CreateModel();
+        var refused = Assert.IsType<RedirectToPageResult>(await refusedModel.OnPostFindAsync("Halloween", Library, "  "));
+
+        Assert.Equal("step-find", refused.Fragment);
+        Assert.Equal(HolidaysModel.FindStep, refusedModel.TempData[HolidaysModel.MessageStepKey]);
+    }
+
+    [Fact]
+    public async Task AnAnswer_KeepsThePlaceOnThePage()
+    {
+        await CreateModel().OnPostFindAsync("Christmas", Library, ChristmasFolder);
+
+        var result = Assert.IsType<RedirectToPageResult>(CreateModel().OnPostDecide(MovieId("Elf"), "confirm"));
+
+        Assert.Null(result.Fragment);
+    }
+
+    [Fact]
+    public void Progress_WhenNoSearchIsRunning_ReportsNothing()
+    {
+        var result = CreateModel().OnGetProgress();
+
+        var finding = result.Value!.GetType().GetProperty("finding")!.GetValue(result.Value);
+        Assert.Equal(false, finding);
+    }
+
+    private HolidaysModel Reopen()
+    {
+        var model = CreateModel();
+        model.OnGet();
+        return model;
+    }
+
+    private Guid MovieId(string title) =>
+        _state.Search!.Candidates.Single(candidate => candidate.Movie.Title == title).Movie.Id;
 
     private HolidaysModel CreateModel()
     {

@@ -1,12 +1,36 @@
 @page
 @model PIM.Web.Pages.HolidaysModel
 @using PIM.Core.Models
+@using PIM.Infrastructure.Services
+@using PIM.Web.Pages
 @{
     ViewData["Title"] = "Movie Groups";
     var search = Model.Search;
     var run = Model.LastRun;
     var message = TempData["HolidayMessage"] as string;
     var messageIsError = TempData["HolidayMessageIsError"] is bool isError && isError;
+    var messageStep = TempData[HolidaysModel.MessageStepKey] as string;
+    var findStep = Model.StepFor(HolidaysModel.FindStep);
+    var reviewStep = Model.StepFor(HolidaysModel.ReviewStep);
+    var dryRunStep = Model.StepFor(HolidaysModel.DryRunStep);
+    var moveStep = Model.StepFor(HolidaysModel.MoveStep);
+    var dryRunStale = Model.DryRunOutdated || Model.DryRunExpired;
+
+    string StateClass(WorkflowStep step) => step.State switch
+    {
+        StepState.Done => "state-done",
+        StepState.Current => "state-current",
+        _ => "state-waiting"
+    };
+}
+
+@functions {
+    static string StateLabel(WorkflowStep step) => step.State switch
+    {
+        StepState.Done => "Done",
+        StepState.Current => "Now",
+        _ => "Waiting"
+    };
 }
 
 <style>
@@ -16,6 +40,98 @@
         background: #fff;
         padding: 1rem;
         margin-bottom: 1rem;
+        scroll-margin-top: 1rem;
+    }
+
+    .holiday-panel.state-current {
+        border-color: #0d6efd;
+        box-shadow: 0 0 0 .15rem rgba(13, 110, 253, .12);
+    }
+
+    .holiday-panel.state-done {
+        border-left: .3rem solid #198754;
+    }
+
+    .holiday-panel.state-waiting {
+        background: #f8f9fa;
+        color: #6c757d;
+    }
+
+    .step-heading {
+        display: flex;
+        align-items: center;
+        gap: .6rem;
+        margin-bottom: .5rem;
+    }
+
+    .step-heading h2 {
+        margin: 0;
+    }
+
+    .step-number {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.8rem;
+        height: 1.8rem;
+        border-radius: 50%;
+        font-weight: 700;
+        font-size: .9rem;
+        flex: none;
+        background: #e9ecef;
+        color: #6c757d;
+    }
+
+    .state-current .step-number { background: #0d6efd; color: #fff; }
+    .state-done .step-number { background: #198754; color: #fff; }
+
+    .step-state {
+        margin-left: auto;
+        font-size: .75rem;
+        font-weight: 600;
+        padding: .1rem .55rem;
+        border-radius: 1rem;
+        background: #e9ecef;
+        color: #6c757d;
+    }
+
+    .state-current .step-state { background: #cfe2ff; color: #084298; }
+    .state-done .step-state { background: #d1e7dd; color: #0f5132; }
+
+    .step-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: .5rem;
+        list-style: none;
+        padding: 0;
+        margin: 0 0 1rem;
+    }
+
+    .step-row a {
+        display: flex;
+        gap: .6rem;
+        height: 100%;
+        padding: .6rem .7rem;
+        border: 1px solid #dfe3e8;
+        border-radius: .6rem;
+        background: #fff;
+        color: inherit;
+        text-decoration: none;
+    }
+
+    .step-row .state-current a { border-color: #0d6efd; box-shadow: 0 0 0 .15rem rgba(13, 110, 253, .12); }
+    .step-row .state-done a { border-color: #a3cfbb; }
+    .step-row .state-waiting a { background: #f8f9fa; color: #6c757d; }
+
+    .step-row .step-title { font-weight: 600; line-height: 1.2; }
+    .step-row .step-detail { font-size: .78rem; color: #6c757d; line-height: 1.25; }
+
+    @@media (max-width: 767px) {
+        .step-row { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .stale-report {
+        opacity: .55;
     }
 
     .holiday-table td, .holiday-table th {
@@ -45,15 +161,80 @@
     .chip-other { background: #f1f3f5; color: #495057; }
 </style>
 
+@{
+    void StepHeading(WorkflowStep step, string title)
+    {
+        <div class="step-heading">
+            <span class="step-number">@(step.State == StepState.Done ? "✓" : step.Number.ToString())</span>
+            <h2 class="h5">@title</h2>
+            <span class="step-state">@StateLabel(step)</span>
+        </div>
+    }
+
+    void StepMessage(string key)
+    {
+        // A dry run's or move's own result is shown with its report; only a
+        // refusal needs the message as well.
+        var showsOwnResult = key is HolidaysModel.DryRunStep or HolidaysModel.MoveStep;
+
+        if (!string.IsNullOrWhiteSpace(message) && messageStep == key && (messageIsError || !showsOwnResult))
+        {
+            <div class="alert @(messageIsError ? "alert-warning" : "alert-info") py-2">@message</div>
+        }
+    }
+
+    void WaitingNote(WorkflowStep step)
+    {
+        <p class="small mb-0">@step.Detail</p>
+    }
+
+    async Task FindForm()
+    {
+        <form method="post" asp-page-handler="Find" class="row g-2 align-items-end" onsubmit="startFindProgress(this)">
+            <div class="col-md-3">
+                <label class="form-label small" for="holiday">Group</label>
+                <select class="form-select" id="holiday" name="holiday" onchange="showHolidayFolder(this)">
+                    @foreach (var holiday in Model.Holidays)
+                    {
+                        <option value="@holiday.Name" data-folder="@holiday.DestinationFolder"
+                                selected="@(string.Equals(holiday.Name, Model.SelectedHoliday?.Name, StringComparison.OrdinalIgnoreCase))">@holiday.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-9">
+                <label class="form-label small" for="searchFolder">Folder to search, for example your main movie library (G:\[PLEX]\Movies)</label>
+                <input class="form-control" id="searchFolder" name="searchFolder" value="@Model.SearchFolder" />
+            </div>
+            <div class="col-md-9">
+                <label class="form-label small" for="destinationFolder">
+                    Put <span id="holidayFolderName">@(Model.SelectedHoliday?.Name ?? "the group's")</span> movies in, for example G:\[PLEX]\Movies - Holiday\Christmas or G:\[PLEX]\Movies - Batman
+                </label>
+                <input class="form-control" id="destinationFolder" name="destinationFolder" value="@Model.SelectedHoliday?.DestinationFolder" />
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-primary w-100">Find movies</button>
+            </div>
+        </form>
+        <div id="findProgress" class="mt-3" hidden>
+            <div class="progress" role="progressbar" aria-label="Search progress">
+                <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 100%"></div>
+            </div>
+            <div class="small text-muted mt-1" id="findProgressText" aria-live="polite">Starting the search…</div>
+        </div>
+        <div class="form-text">
+            Searching only reads file names and Plex's library listing, and nothing is moved. The group's folder you enter here is saved for next time.
+        </div>
+    }
+}
+
 <h1 class="h3 mb-1">Movie Groups</h1>
 <p class="text-muted">
     A group is any set of movies you keep in a folder of their own, such as Christmas, Halloween, Batman or Barbie.
     Find a group's movies, confirm the ones that belong, and move only those into the group's folder.
-    PIM suggests movies whose title or plot mentions the group's words; nothing is moved until you confirm it,
-    run a dry run, and press Move.
+    Nothing is moved until you confirm it, run a dry run, and press Move.
 </p>
 
-@if (!string.IsNullOrWhiteSpace(message))
+@if (!string.IsNullOrWhiteSpace(message) && messageStep == null)
 {
     <div class="alert @(messageIsError ? "alert-warning" : "alert-info")">@message</div>
 }
@@ -63,47 +244,58 @@
     <div class="alert alert-danger">@Model.LoadError</div>
 }
 
-<div class="holiday-panel">
-    <h2 class="h5">1. Find a group's movies</h2>
-    <form method="post" asp-page-handler="Find" class="row g-2 align-items-end" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').innerText = 'Searching…';">
-        <div class="col-md-3">
-            <label class="form-label small" for="holiday">Group</label>
-            <select class="form-select" id="holiday" name="holiday" onchange="showHolidayFolder(this)">
-                @foreach (var holiday in Model.Holidays)
-                {
-                    <option value="@holiday.Name" data-folder="@holiday.DestinationFolder"
-                            selected="@(string.Equals(holiday.Name, Model.SelectedHoliday?.Name, StringComparison.OrdinalIgnoreCase))">@holiday.Name</option>
-                }
-            </select>
-        </div>
-        <div class="col-md-9">
-            <label class="form-label small" for="searchFolder">Folder to search, for example your main movie library (G:\[PLEX]\Movies)</label>
-            <input class="form-control" id="searchFolder" name="searchFolder" value="@Model.SearchFolder" />
-        </div>
-        <div class="col-md-9">
-            <label class="form-label small" for="destinationFolder">
-                Put <span id="holidayFolderName">@(Model.SelectedHoliday?.Name ?? "the group's")</span> movies in, for example G:\[PLEX]\Movies - Holiday\Christmas or G:\[PLEX]\Movies - Batman
-            </label>
-            <input class="form-control" id="destinationFolder" name="destinationFolder" value="@Model.SelectedHoliday?.DestinationFolder" />
-        </div>
-        <div class="col-md-3">
-            <button type="submit" class="btn btn-primary w-100">Find movies</button>
-        </div>
-    </form>
-    <div class="form-text">
-        Searching only reads file names and Plex's library listing, and nothing is moved. The group's folder you enter here is saved for next time.
-    </div>
-</div>
+<ol class="step-row" aria-label="Steps">
+    @foreach (var step in Model.Steps)
+    {
+        <li class="@StateClass(step)" aria-current="@(step.State == StepState.Current ? "step" : null)">
+            <a href="#@HolidaysModel.StepAnchor(step.Key)">
+                <span class="step-number">@(step.State == StepState.Done ? "✓" : step.Number.ToString())</span>
+                <span>
+                    <span class="step-title d-block">@step.Title <span class="visually-hidden">(@StateLabel(step))</span></span>
+                    <span class="step-detail d-block">@step.Detail</span>
+                </span>
+            </a>
+        </li>
+    }
+</ol>
 
-@if (search != null)
-{
-    <div class="holiday-panel">
-        <h2 class="h5">2. Confirm @search.HolidayName movies</h2>
+<section class="holiday-panel @StateClass(findStep)" id="@HolidaysModel.StepAnchor(HolidaysModel.FindStep)">
+    @{ StepHeading(findStep, "1. Find a group's movies"); }
+    @{ StepMessage(HolidaysModel.FindStep); }
+
+    @if (search != null && findStep.State == StepState.Done)
+    {
+        <p class="small mb-2">
+            <strong>@search.HolidayName</strong>: searched <span class="holiday-path">@search.SearchFolder</span>
+            at @search.FoundUtc.ToLocalTime().ToString("g"). @findStep.Detail.
+            Moves go to <span class="holiday-path">@search.DestinationFolder</span>.
+        </p>
+        <details>
+            <summary class="small">Search again or pick another group</summary>
+            <div class="mt-2">
+                @{ await FindForm(); }
+            </div>
+        </details>
+    }
+    else
+    {
+        await FindForm();
+    }
+</section>
+
+<section class="holiday-panel @StateClass(reviewStep)" id="@HolidaysModel.StepAnchor(HolidaysModel.ReviewStep)">
+    @{ StepHeading(reviewStep, search == null ? "2. Review the suggestions" : $"2. Confirm {search.HolidayName} movies"); }
+    @{ StepMessage(HolidaysModel.ReviewStep); }
+
+    @if (search == null)
+    {
+        WaitingNote(reviewStep);
+    }
+    else
+    {
         <p class="small text-muted mb-2">
-            Searched <span class="holiday-path">@search.SearchFolder</span> at @search.FoundUtc.ToLocalTime().ToString("g"):
-            @search.Candidates.Count.ToString("N0") movie file(s).
-            Destination: <span class="holiday-path">@search.DestinationFolder</span>.
-            Your answers are saved by IMDb ID, so the next search remembers them.
+            @search.Candidates.Count.ToString("N0") movie file(s) searched.
+            Confirm the ones that belong in @search.HolidayName; your answers are saved by IMDb ID, so the next search remembers them.
         </p>
 
         @foreach (var note in search.Notes)
@@ -121,11 +313,11 @@
             }
             @if (Model.ShowAll)
             {
-                <a class="ms-auto" asp-page="/Holidays" asp-route-showAll="false">Show only suggested and confirmed movies</a>
+                <a class="ms-auto" asp-page="/Holidays" asp-route-showAll="false" asp-fragment="@HolidaysModel.StepAnchor(HolidaysModel.ReviewStep)">Show only suggested and confirmed movies</a>
             }
             else
             {
-                <a class="ms-auto" asp-page="/Holidays" asp-route-showAll="true">Show every movie (to confirm one PIM did not suggest)</a>
+                <a class="ms-auto" asp-page="/Holidays" asp-route-showAll="true" asp-fragment="@HolidaysModel.StepAnchor(HolidaysModel.ReviewStep)">Show every movie (to confirm one PIM did not suggest)</a>
             }
         </div>
 
@@ -136,11 +328,11 @@
 
         @if (Model.Rows.Count == 0)
         {
-            <p class="text-muted">No movie mentions any of the @search.HolidayName words and none is confirmed yet. Use "Show every movie" to confirm one by hand.</p>
+            <p class="text-muted mb-0">No movie mentions any of the @search.HolidayName words and none is confirmed yet. Use "Show every movie" to confirm one by hand.</p>
         }
         else
         {
-            <table class="table table-sm holiday-table">
+            <table class="table table-sm holiday-table mb-0">
                 <thead>
                     <tr>
                         <th style="width: 12rem">Status</th>
@@ -210,7 +402,7 @@
                             <td>
                                 @if (row.Candidate.IsIdentified && row.Candidate.AlreadyInHolidayFolder == null)
                                 {
-                                    <form method="post" asp-page-handler="Decide" asp-route-showAll="@Model.ShowAll" class="d-flex gap-1 flex-wrap">
+                                    <form method="post" asp-page-handler="Decide" asp-route-showAll="@Model.ShowAll" class="d-flex gap-1 flex-wrap keep-place">
                                         <input type="hidden" name="movieId" value="@movie.Id" />
                                         @if (row.Tag != HolidayTagState.Confirmed)
                                         {
@@ -232,15 +424,60 @@
                 </tbody>
             </table>
         }
-    </div>
+    }
+</section>
 
-    <div class="holiday-panel">
-        <h2 class="h5">3. Dry run, then move</h2>
+<section class="holiday-panel @StateClass(dryRunStep)" id="@HolidaysModel.StepAnchor(HolidaysModel.DryRunStep)">
+    @{ StepHeading(dryRunStep, "3. Dry run"); }
+    @{ StepMessage(HolidaysModel.DryRunStep); }
+
+    @if (dryRunStep.State == StepState.Waiting)
+    {
+        WaitingNote(dryRunStep);
+    }
+    else if (search != null)
+    {
         <p class="small mb-2">
-            Each confirmed movie moves to
+            Each confirmed movie would move to
             <span class="holiday-path">@search.DestinationFolder\Title (Year) {imdb-tt…}\Title (Year) {imdb-tt…}.ext</span>.
-            Nothing else in the searched folder is touched. The dry run changes nothing; Move is allowed only
-            if the plan still matches a dry run from the last 30 minutes.
+            Nothing else in the searched folder is touched. The dry run changes nothing.
+        </p>
+
+        @if (dryRunStale && run is { DryRun: true })
+        {
+            <div class="alert alert-warning py-2 small">@dryRunStep.Detail The results below are out of date.</div>
+        }
+
+        <form method="post" asp-page-handler="DryRun" asp-route-showAll="@Model.ShowAll">
+            <button class="btn @(dryRunStep.State == StepState.Current ? "btn-primary" : "btn-outline-primary")" disabled="@search.IsSpent">
+                @(run is { DryRun: true } ? "Run the dry run again" : "Dry run")
+            </button>
+        </form>
+
+        @if (run is { DryRun: true })
+        {
+            <div class="@(dryRunStale ? "stale-report" : null)">
+                <div class="alert @(run.Refused ? "alert-warning" : "alert-info") mt-3 mb-2">
+                    @if (dryRunStale)
+                    {
+                        <span class="holiday-chip chip-other me-1">Out of date</span>
+                    }
+                    @run.Message
+                </div>
+                @{ RunReport(run); }
+            </div>
+        }
+    }
+</section>
+
+<section class="holiday-panel @StateClass(moveStep)" id="@HolidaysModel.StepAnchor(HolidaysModel.MoveStep)">
+    @{ StepHeading(moveStep, "4. Move"); }
+    @{ StepMessage(HolidaysModel.MoveStep); }
+
+    @if (moveStep.State == StepState.Current && search != null && run != null)
+    {
+        <p class="small mb-2">
+            Move is allowed only while the plan still matches the dry run above, and for 30 minutes after it.
         </p>
         <div class="alert alert-light border small">
             <strong>Before the first move:</strong> in Plex, turn off <em>Empty trash automatically after every scan</em>
@@ -248,74 +485,26 @@
             Plex sees a moved movie as removed in one place and added in another; collections, labels and custom
             edits on the old entry don't come along. Try it with one movie first. Subtitle files next to a movie are not moved.
         </div>
-        <div class="d-flex gap-2">
-            <form method="post" asp-page-handler="DryRun" asp-route-showAll="@Model.ShowAll">
-                <button class="btn btn-outline-primary" disabled="@search.IsSpent">Dry run</button>
-            </form>
-            @if (Model.CanMove && run is { DryRun: true })
-            {
-                <form method="post" asp-page-handler="Move" asp-route-showAll="@Model.ShowAll"
-                      data-prompt="Move @run.ApprovedCount file(s) into @search.DestinationFolder? This moves files in your library." onsubmit="return confirm(this.dataset.prompt);">
-                    <button class="btn btn-danger">Move @run.ApprovedCount file(s)</button>
-                </form>
-            }
-        </div>
+        <form method="post" asp-page-handler="Move" asp-route-showAll="@Model.ShowAll"
+              data-prompt="Move @run.ApprovedCount file(s) into @search.DestinationFolder? This moves files in your library." onsubmit="return confirm(this.dataset.prompt);">
+            <button class="btn btn-danger">Move @run.ApprovedCount file(s)</button>
+        </form>
+    }
+    else if (run is not { DryRun: false })
+    {
+        WaitingNote(moveStep);
+    }
 
-        @if (run != null)
-        {
-            <div class="alert @(run.Refused ? "alert-warning" : "alert-info") mt-3 mb-2">@run.Message</div>
-            @if (!string.IsNullOrWhiteSpace(run.JournalLocation))
-            {
-                <div class="small text-muted mb-2">Record of this run: <span class="holiday-path">@run.JournalLocation</span></div>
-            }
-            @if (run.Planned.Count > 0)
-            {
-                <table class="table table-sm holiday-table">
-                    <thead>
-                        <tr>
-                            <th style="width: 12rem">Result</th>
-                            <th>From → To</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var movie in run.Planned)
-                        {
-                            var moving = HolidaysModel.WillMove(movie);
-                            <tr>
-                                <td>
-                                    @if (movie.Status == "Committed")
-                                    {
-                                        <span class="holiday-chip chip-confirmed">Moved</span>
-                                    }
-                                    else if (moving && run.DryRun)
-                                    {
-                                        <span class="holiday-chip chip-confirmed">Would move</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="holiday-chip chip-rejected">Won't move</span>
-                                        <div class="small text-danger mt-1">@HolidaysModel.DescribeResult(movie)</div>
-                                    }
-                                </td>
-                                <td>
-                                    <div class="fw-semibold">@movie.Title (@movie.Year)</div>
-                                    <div class="holiday-path">@movie.OriginalFilePath</div>
-                                    @if (!string.IsNullOrWhiteSpace(movie.TargetPath))
-                                    {
-                                        <div class="holiday-path">→ @movie.TargetPath</div>
-                                    }
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            }
-        }
-    </div>
-}
+    @if (run is { DryRun: false })
+    {
+        <div class="alert @(run.Refused ? "alert-warning" : "alert-info") mt-3 mb-2">@run.Message</div>
+        RunReport(run);
+    }
+</section>
 
-<div class="holiday-panel">
+<section class="holiday-panel" id="@HolidaysModel.StepAnchor(HolidaysModel.GroupsStep)">
     <h2 class="h5">Groups</h2>
+    @{ StepMessage(HolidaysModel.GroupsStep); }
     <p class="small text-muted">
         The words that make PIM suggest a movie for each group. They match whole words in the title or the Plex/OMDb
         plot, so expect some suggestions you'll turn down. For a series, add names that appear in plots, such as
@@ -355,7 +544,59 @@
         <input class="form-control form-control-sm" style="max-width: 16rem" name="newName" placeholder="Another group, e.g. Batman or Thanksgiving" />
         <button class="btn btn-sm btn-outline-primary">Add group</button>
     </form>
-</div>
+</section>
+
+@{
+    void RunReport(HolidayRunReport report)
+    {
+        if (!string.IsNullOrWhiteSpace(report.JournalLocation))
+        {
+            <div class="small text-muted mb-2">Record of this run: <span class="holiday-path">@report.JournalLocation</span></div>
+        }
+        if (report.Planned.Count > 0)
+        {
+            <table class="table table-sm holiday-table mb-0">
+                <thead>
+                    <tr>
+                        <th style="width: 12rem">Result</th>
+                        <th>From → To</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var movie in report.Planned)
+                    {
+                        var moving = HolidaysModel.WillMove(movie);
+                        <tr>
+                            <td>
+                                @if (movie.Status == "Committed")
+                                {
+                                    <span class="holiday-chip chip-confirmed">Moved</span>
+                                }
+                                else if (moving && report.DryRun)
+                                {
+                                    <span class="holiday-chip chip-confirmed">Would move</span>
+                                }
+                                else
+                                {
+                                    <span class="holiday-chip chip-rejected">Won't move</span>
+                                    <div class="small text-danger mt-1">@HolidaysModel.DescribeResult(movie)</div>
+                                }
+                            </td>
+                            <td>
+                                <div class="fw-semibold">@movie.Title (@movie.Year)</div>
+                                <div class="holiday-path">@movie.OriginalFilePath</div>
+                                @if (!string.IsNullOrWhiteSpace(movie.TargetPath))
+                                {
+                                    <div class="holiday-path">→ @movie.TargetPath</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+}
 
 @section Scripts {
     <script>
@@ -371,5 +612,55 @@
                 row.style.display = !needle || row.dataset.title.includes(needle) ? '' : 'none';
             });
         }
+
+        // While Find movies runs, ask how far the search has got. The search
+        // itself is a normal form post; these requests only read its progress.
+        function startFindProgress(form) {
+            const button = form.querySelector('button[type=submit]');
+            button.disabled = true;
+            button.innerText = 'Searching…';
+
+            const box = document.getElementById('findProgress');
+            const bar = box.querySelector('.progress-bar');
+            const text = document.getElementById('findProgressText');
+            box.hidden = false;
+
+            setInterval(async () => {
+                try {
+                    const response = await fetch('?handler=Progress', { cache: 'no-store' });
+                    if (!response.ok) return;
+                    const progress = await response.json();
+                    if (!progress.finding) return;
+
+                    if (progress.total === 0) {
+                        text.innerText = `Reading file names for ${progress.group}…`;
+                        return;
+                    }
+
+                    bar.classList.remove('progress-bar-striped', 'progress-bar-animated');
+                    bar.style.width = Math.round(progress.checked * 100 / progress.total) + '%';
+                    text.innerText =
+                        `Checked ${progress.checked.toLocaleString()} of ${progress.total.toLocaleString()} movie files` +
+                        ` · ${progress.suggested.toLocaleString()} suggested so far` +
+                        (progress.plotLookups > 0 ? ` · ${progress.plotLookups.toLocaleString()} OMDb plot lookups` : '');
+                } catch {
+                    // The page is about to show the result; nothing to do.
+                }
+            }, 700);
+        }
+
+        // Answering a movie reloads the page; come back to the same place
+        // in the list instead of the top.
+        (function keepPlace() {
+            const key = 'pim-movie-groups-scroll';
+            document.querySelectorAll('form.keep-place').forEach(form =>
+                form.addEventListener('submit', () => sessionStorage.setItem(key, String(window.scrollY))));
+
+            const saved = sessionStorage.getItem(key);
+            if (saved !== null) {
+                sessionStorage.removeItem(key);
+                window.scrollTo({ top: Number(saved), behavior: 'instant' });
+            }
+        })();
     </script>
 }
