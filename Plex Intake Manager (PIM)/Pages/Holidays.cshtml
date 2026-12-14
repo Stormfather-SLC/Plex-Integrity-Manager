@@ -2,12 +2,11 @@
 @model PIM.Web.Pages.HolidaysModel
 @using PIM.Core.Models
 @{
-    ViewData["Title"] = "Holiday Movies";
+    ViewData["Title"] = "Movie Groups";
     var search = Model.Search;
     var run = Model.LastRun;
     var message = TempData["HolidayMessage"] as string;
     var messageIsError = TempData["HolidayMessageIsError"] is bool isError && isError;
-    var holidayName = search?.HolidayName ?? "holiday";
 }
 
 <style>
@@ -46,10 +45,11 @@
     .chip-other { background: #f1f3f5; color: #495057; }
 </style>
 
-<h1 class="h3 mb-1">Holiday Movies</h1>
+<h1 class="h3 mb-1">Movie Groups</h1>
 <p class="text-muted">
-    Find movies for one holiday, confirm the ones that belong, and move only those into the holiday's folder.
-    PIM suggests movies whose title or plot mentions the holiday; nothing is moved until you confirm it,
+    A group is any set of movies you keep in a folder of their own, such as Christmas, Halloween, Batman or Barbie.
+    Find a group's movies, confirm the ones that belong, and move only those into the group's folder.
+    PIM suggests movies whose title or plot mentions the group's words; nothing is moved until you confirm it,
     run a dry run, and press Move.
 </p>
 
@@ -64,10 +64,10 @@
 }
 
 <div class="holiday-panel">
-    <h2 class="h5">1. Find holiday movies</h2>
+    <h2 class="h5">1. Find a group's movies</h2>
     <form method="post" asp-page-handler="Find" class="row g-2 align-items-end" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').innerText = 'Searching…';">
         <div class="col-md-3">
-            <label class="form-label small" for="holiday">Holiday</label>
+            <label class="form-label small" for="holiday">Group</label>
             <select class="form-select" id="holiday" name="holiday" onchange="showHolidayFolder(this)">
                 @foreach (var holiday in Model.Holidays)
                 {
@@ -82,7 +82,7 @@
         </div>
         <div class="col-md-9">
             <label class="form-label small" for="destinationFolder">
-                Put <span id="holidayFolderName">@(Model.SelectedHoliday?.Name ?? "holiday")</span> movies in, for example G:\[PLEX]\Movies - Holiday\<span id="holidayFolderExample">@(Model.SelectedHoliday?.Name ?? "Christmas")</span>
+                Put <span id="holidayFolderName">@(Model.SelectedHoliday?.Name ?? "the group's")</span> movies in, for example G:\[PLEX]\Movies - Holiday\Christmas or G:\[PLEX]\Movies - Batman
             </label>
             <input class="form-control" id="destinationFolder" name="destinationFolder" value="@Model.SelectedHoliday?.DestinationFolder" />
         </div>
@@ -91,7 +91,7 @@
         </div>
     </form>
     <div class="form-text">
-        Searching only reads file names and Plex's library listing, and nothing is moved. The holiday folder you enter here is saved for next time.
+        Searching only reads file names and Plex's library listing, and nothing is moved. The group's folder you enter here is saved for next time.
     </div>
 </div>
 
@@ -117,7 +117,7 @@
             <span class="holiday-chip chip-unidentified">Not identified: @Model.CountOf("unidentified")</span>
             @if (Model.CountOf("elsewhere") > 0)
             {
-                <span class="holiday-chip chip-elsewhere">In another holiday folder: @Model.CountOf("elsewhere")</span>
+                <span class="holiday-chip chip-elsewhere">In another group's folder: @Model.CountOf("elsewhere")</span>
             }
             @if (Model.ShowAll)
             {
@@ -136,7 +136,7 @@
 
         @if (Model.Rows.Count == 0)
         {
-            <p class="text-muted">No movie mentions @search.HolidayName words and none is confirmed yet. Use "Show every movie" to confirm one by hand.</p>
+            <p class="text-muted">No movie mentions any of the @search.HolidayName words and none is confirmed yet. Use "Show every movie" to confirm one by hand.</p>
         }
         else
         {
@@ -169,10 +169,10 @@
                                         <span class="holiday-chip chip-elsewhere">In the @row.Candidate.AlreadyInHolidayFolder folder</span>
                                         break;
                                     case "rejected":
-                                        <span class="holiday-chip chip-rejected">Not @search.HolidayName</span>
+                                        <span class="holiday-chip chip-rejected">Not a match</span>
                                         break;
                                     default:
-                                        <span class="holiday-chip chip-other">No match</span>
+                                        <span class="holiday-chip chip-other">Not suggested</span>
                                         break;
                                 }
                                 @if (row.Candidate.Match != null)
@@ -218,7 +218,7 @@
                                         }
                                         @if (row.Tag != HolidayTagState.Rejected)
                                         {
-                                            <button class="btn btn-sm btn-outline-secondary" name="decision" value="reject">Not @search.HolidayName</button>
+                                            <button class="btn btn-sm btn-outline-secondary" name="decision" value="reject" title="Not a @search.HolidayName movie. PIM remembers this and won't suggest it again.">Not a match</button>
                                         }
                                         @if (row.Tag != HolidayTagState.Undecided)
                                         {
@@ -244,7 +244,7 @@
         </p>
         <div class="alert alert-light border small">
             <strong>Before the first move:</strong> in Plex, turn off <em>Empty trash automatically after every scan</em>
-            for the library the movies are leaving, then scan the @search.HolidayName library before emptying the trash.
+            for the library the movies are leaving, then scan the library that holds the @search.HolidayName folder before emptying the trash.
             Plex sees a moved movie as removed in one place and added in another; collections, labels and custom
             edits on the old entry don't come along. Try it with one movie first. Subtitle files next to a movie are not moved.
         </div>
@@ -315,10 +315,11 @@
 }
 
 <div class="holiday-panel">
-    <h2 class="h5">Holidays</h2>
+    <h2 class="h5">Groups</h2>
     <p class="small text-muted">
-        The words that make PIM suggest a movie for each holiday. They match whole words in the title or the Plex/OMDb
-        plot, so expect some suggestions you'll turn down. Each holiday's folder is set in Find holiday movies above.
+        The words that make PIM suggest a movie for each group. They match whole words in the title or the Plex/OMDb
+        plot, so expect some suggestions you'll turn down. For a series, add names that appear in plots, such as
+        Bruce Wayne or Gotham for Batman. Each group's folder is set in Find a group's movies above.
     </p>
     @foreach (var holiday in Model.Holidays)
     {
@@ -330,12 +331,12 @@
                     <div class="form-label small">Folder</div>
                     @if (string.IsNullOrWhiteSpace(holiday.DestinationFolder))
                     {
-                        <div class="small text-muted">Not set yet. Enter it in Find holiday movies above.</div>
+                        <div class="small text-muted">Not set yet. Enter it in Find a group's movies above.</div>
                     }
                     else
                     {
                         <div class="holiday-path">@holiday.DestinationFolder</div>
-                        <div class="small text-muted">Change it in Find holiday movies above.</div>
+                        <div class="small text-muted">Change it in Find a group's movies above.</div>
                     }
                 </div>
                 <div class="col-md-6">
@@ -351,8 +352,8 @@
         </form>
     }
     <form method="post" asp-page-handler="AddHoliday" class="d-flex gap-2 mt-2">
-        <input class="form-control form-control-sm" style="max-width: 16rem" name="newName" placeholder="Another holiday, e.g. Thanksgiving" />
-        <button class="btn btn-sm btn-outline-primary">Add holiday</button>
+        <input class="form-control form-control-sm" style="max-width: 16rem" name="newName" placeholder="Another group, e.g. Batman or Thanksgiving" />
+        <button class="btn btn-sm btn-outline-primary">Add group</button>
     </form>
 </div>
 
@@ -362,7 +363,6 @@
             const option = select.options[select.selectedIndex];
             document.getElementById('destinationFolder').value = option.dataset.folder || '';
             document.getElementById('holidayFolderName').innerText = option.value;
-            document.getElementById('holidayFolderExample').innerText = option.value;
         }
 
         function filterHolidayRows(text) {

@@ -14,11 +14,11 @@ namespace PIM.Web.Pages;
 /// </summary>
 public class HolidaysModel : PageModel
 {
-    public const string FindAction = "a holiday movie search";
-    public const string DecideAction = "a holiday movie answer";
-    public const string DryRunAction = "a holiday dry run";
-    public const string MoveAction = "a holiday move";
-    public const string SettingsAction = "a holiday settings change";
+    public const string FindAction = "a movie group search";
+    public const string DecideAction = "a movie group answer";
+    public const string DryRunAction = "a movie group dry run";
+    public const string MoveAction = "a movie group move";
+    public const string SettingsAction = "a movie group settings change";
 
     private readonly IHolidayStore _store;
     private readonly HolidayMoviesService _holidays;
@@ -74,7 +74,7 @@ public class HolidaysModel : PageModel
         Exclusive(SettingsAction, () =>
         {
             var existing = _store.GetHoliday(name)
-                           ?? throw new InvalidOperationException($"There is no holiday named '{name}'.");
+                           ?? throw new InvalidOperationException($"There is no group named '{name}'.");
 
             existing.Keywords = SplitKeywords(keywords);
             _store.SaveHoliday(existing);
@@ -90,14 +90,14 @@ public class HolidaysModel : PageModel
                 throw new InvalidOperationException($"{name} is already in the list.");
 
             _store.SaveHoliday(new HolidayDefinition { Name = name });
-            return $"Added {name}. Pick it in Find holiday movies to set its folder; its words are below.";
+            return $"Added {name}. Pick it in Find a group's movies to set its folder; its words are below.";
         });
 
     public IActionResult OnPostRemoveHoliday(string name) =>
         Exclusive(SettingsAction, () =>
         {
             if (!_store.RemoveHoliday(name))
-                throw new InvalidOperationException($"There is no holiday named '{name}'.");
+                throw new InvalidOperationException($"There is no group named '{name}'.");
 
             return $"Removed {name}. Movies you confirmed for it are still remembered if you add it again.";
         });
@@ -116,7 +116,7 @@ public class HolidaysModel : PageModel
                 _store.SetLastSearchFolder(searchFolder.Trim());
 
             var definition = _store.GetHoliday(holiday)
-                             ?? throw new InvalidOperationException($"There is no holiday named '{holiday}'.");
+                             ?? throw new InvalidOperationException($"There is no group named '{holiday}'.");
             var folder = destinationFolder?.Trim() ?? string.Empty;
 
             if (destinationFolder != null &&
@@ -160,7 +160,7 @@ public class HolidaysModel : PageModel
             var report = _holidays.Run(dryRun: false);
 
             _logger.LogInformation(
-                "Holiday move for {Holiday}: refused={Refused}, moved {Moved} of {Approved}.",
+                "Movie group move for {Group}: refused={Refused}, moved {Moved} of {Approved}.",
                 _holidays.State.Search?.HolidayName,
                 report.Refused,
                 report.MovedCount,
