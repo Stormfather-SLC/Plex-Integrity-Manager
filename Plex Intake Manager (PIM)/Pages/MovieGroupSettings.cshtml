@@ -10,6 +10,7 @@
     var draftFolder = TempData[MovieGroupSettingsModel.DraftFolderKey] as string;
     var draftKeywords = TempData[MovieGroupSettingsModel.DraftKeywordsKey] as string;
     var newDraft = draftFor == MovieGroupSettingsModel.NewGroupDraft;
+    var draftIsRename = TempData[MovieGroupSettingsModel.DraftIsRenameKey] is bool renaming && renaming;
     var messageFor = TempData[MovieGroupSettingsModel.MessageForKey] as string;
     var messageInCard = messageFor != null &&
                         (messageFor == MovieGroupSettingsModel.NewGroupDraft ||
@@ -61,12 +62,13 @@
 @foreach (var group in Model.Groups)
 {
     var isDraft = draftFor != null && string.Equals(draftFor, group.Name, StringComparison.OrdinalIgnoreCase);
-    var folder = isDraft ? draftFolder : group.DestinationFolder;
-    var keywords = isDraft ? draftKeywords : string.Join(", ", group.Keywords);
+    var isSaveDraft = isDraft && !draftIsRename;
+    var isRenameDraft = isDraft && draftIsRename;
+    var folder = isSaveDraft ? draftFolder : group.DestinationFolder;
+    var keywords = isSaveDraft ? draftKeywords : string.Join(", ", group.Keywords);
     var anchor = MovieGroupSettingsModel.GroupAnchor(group.Name);
 
-    <form method="post" asp-page-handler="Save" class="group-card @(isDraft ? "is-draft" : null)" id="@anchor">
-        <input type="hidden" name="name" value="@group.Name" />
+    <div class="group-card @(isDraft ? "is-draft" : null)" id="@anchor">
         <div class="d-flex align-items-baseline gap-2 mb-2">
             <h2 class="h5 mb-0">@group.Name</h2>
             @if (string.IsNullOrWhiteSpace(group.DestinationFolder))
@@ -82,22 +84,41 @@
         {
             <div class="alert @(messageIsError ? "alert-warning" : "alert-info") py-2">@message</div>
         }
-        <div class="row g-2">
-            <div class="col-md-6">
-                <label class="form-label small" for="@($"{anchor}-folder")">Folder for @group.Name movies (a full path, such as G:\[PLEX]\Movies - Holiday\Christmas or G:\[PLEX]\Movies - Batman)</label>
-                <input class="form-control" id="@($"{anchor}-folder")" name="folder" value="@folder" />
+        <form method="post" asp-page-handler="Save">
+            <input type="hidden" name="name" value="@group.Name" />
+            <div class="row g-2">
+                <div class="col-md-6">
+                    <label class="form-label small" for="@($"{anchor}-folder")">Folder for @group.Name movies (a full path, such as G:\[PLEX]\Movies - Holiday\Christmas or G:\[PLEX]\Movies - Batman)</label>
+                    <input class="form-control" id="@($"{anchor}-folder")" name="folder" value="@folder" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small" for="@($"{anchor}-words")">Words to look for in titles and plots (comma separated)</label>
+                    <textarea class="form-control" id="@($"{anchor}-words")" name="keywords" rows="2">@keywords</textarea>
+                </div>
             </div>
-            <div class="col-md-6">
-                <label class="form-label small" for="@($"{anchor}-words")">Words to look for in titles and plots (comma separated)</label>
-                <textarea class="form-control" id="@($"{anchor}-words")" name="keywords" rows="2">@keywords</textarea>
+            <div class="d-flex gap-2 mt-2">
+                <button class="btn btn-sm btn-primary">Save @group.Name</button>
+                <button class="btn btn-sm btn-outline-danger ms-auto" asp-page-handler="Remove"
+                        data-prompt="Remove @group.Name from the list? Its folder and files are not touched." onclick="return confirm(this.dataset.prompt);">Remove</button>
             </div>
-        </div>
-        <div class="d-flex gap-2 mt-2">
-            <button class="btn btn-sm btn-primary">Save @group.Name</button>
-            <button class="btn btn-sm btn-outline-danger ms-auto" asp-page-handler="Remove"
-                    data-prompt="Remove @group.Name from the list? Its folder and files are not touched." onclick="return confirm(this.dataset.prompt);">Remove</button>
-        </div>
-    </form>
+        </form>
+        <details class="mt-2" open="@isRenameDraft">
+            <summary class="small">Rename @group.Name</summary>
+            <form method="post" asp-page-handler="Rename" class="d-flex flex-wrap align-items-end gap-2 mt-2">
+                <input type="hidden" name="name" value="@group.Name" />
+                <div>
+                    <label class="form-label small" for="@($"{anchor}-rename")">New name</label>
+                    <input class="form-control form-control-sm" id="@($"{anchor}-rename")" name="newName"
+                           value="@(isRenameDraft ? draftName : group.Name)" style="min-width: 16rem" />
+                </div>
+                <button class="btn btn-sm btn-outline-primary">Rename</button>
+                <div class="form-text w-100 mt-0">
+                    Movies you confirmed or turned down for @group.Name stay remembered under the new name.
+                    The folder keeps its name on disk; change it above if you want a different folder.
+                </div>
+            </form>
+        </details>
+    </div>
 }
 
 <form method="post" asp-page-handler="Add" class="group-card @(newDraft ? "is-draft" : null)" id="@MovieGroupSettingsModel.AddAnchor">

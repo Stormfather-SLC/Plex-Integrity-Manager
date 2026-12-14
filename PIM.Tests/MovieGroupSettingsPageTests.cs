@@ -19,6 +19,7 @@ public sealed class MovieGroupSettingsPageTests : IDisposable
     private readonly TempWorkspace _workspace = new("PIM-GroupSettings");
     private readonly JsonHolidayStore _store;
     private readonly ScanProgress _progress = new();
+    private readonly HolidayWorkflowState _workflow = new();
 
     public MovieGroupSettingsPageTests()
     {
@@ -112,6 +113,62 @@ public sealed class MovieGroupSettingsPageTests : IDisposable
         _progress.EndAction();
     }
 
+    [Fact]
+    public void Rename_SaysHowManyAnswersMoved_AndOpensTheRenamedCard()
+    {
+        _store.SetTag("Halloween", "tt0077651", HolidayTagState.Confirmed, "Halloween", 1978);
+        var model = CreateModel();
+
+        var result = Assert.IsType<RedirectToPageResult>(model.OnPostRename("Halloween", "Scary Movies"));
+
+        Assert.Equal("group-scary-movies", result.Fragment);
+        Assert.Equal("Scary Movies", model.TempData[MovieGroupSettingsModel.MessageForKey]);
+        Assert.Contains("1 saved answer(s) moved", model.TempData[MovieGroupSettingsModel.MessageKey]?.ToString());
+        Assert.Equal(HolidayTagState.Confirmed, _store.GetTagState("Scary Movies", "tt0077651"));
+    }
+
+    [Fact]
+    public void Rename_ThatIsRefused_KeepsTheTypedName_AndOpensTheOldCard()
+    {
+        var model = CreateModel();
+
+        var result = Assert.IsType<RedirectToPageResult>(model.OnPostRename("Halloween", "christmas"));
+
+        Assert.Equal("group-halloween", result.Fragment);
+        Assert.NotNull(_store.GetHoliday("Halloween"));
+        Assert.Equal(true, model.TempData[MovieGroupSettingsModel.MessageIsErrorKey]);
+        Assert.Equal(true, model.TempData[MovieGroupSettingsModel.DraftIsRenameKey]);
+        Assert.Equal("Halloween", model.TempData[MovieGroupSettingsModel.DraftForKey]);
+        Assert.Equal("christmas", model.TempData[MovieGroupSettingsModel.DraftNameKey]);
+    }
+
+    [Fact]
+    public void Rename_ClearsTheMovieGroupsSearchForThatGroup()
+    {
+        _workflow.Search = new HolidaySearch { HolidayName = "Halloween" };
+        _workflow.Approval = new HolidayDryRunApproval("Halloween", "C:\\Movies", "C:\\Halloween", "plan", DateTime.UtcNow);
+        _workflow.LastRun = new HolidayRunReport { DryRun = true };
+        var model = CreateModel();
+
+        model.OnPostRename("Halloween", "Scary Movies");
+
+        Assert.Null(_workflow.Search);
+        Assert.Null(_workflow.Approval);
+        Assert.Null(_workflow.LastRun);
+        Assert.Contains("search again", model.TempData[MovieGroupSettingsModel.MessageKey]?.ToString());
+    }
+
+    [Fact]
+    public void Rename_LeavesAnotherGroupsSearchAlone()
+    {
+        var search = new HolidaySearch { HolidayName = "Christmas" };
+        _workflow.Search = search;
+
+        CreateModel().OnPostRename("Halloween", "Scary Movies");
+
+        Assert.Same(search, _workflow.Search);
+    }
+
     [Theory]
     [InlineData("Spider-Man", "group-spider-man")]
     [InlineData("  St. Patrick's Day ", "group-st-patrick-s-day")]
@@ -120,7 +177,7 @@ public sealed class MovieGroupSettingsPageTests : IDisposable
 
     private MovieGroupSettingsModel CreateModel()
     {
-        var model = new MovieGroupSettingsModel(_store, _progress, NullLogger<MovieGroupSettingsModel>.Instance);
+        var model = new MovieGroupSettingsModel(_store, _progress, _workflow, NullLogger<MovieGroupSettingsModel>.Instance);
         var httpContext = new DefaultHttpContext();
         model.PageContext = new PageContext { HttpContext = httpContext };
         model.TempData = new TempDataDictionary(httpContext, new NoTempDataStore());
