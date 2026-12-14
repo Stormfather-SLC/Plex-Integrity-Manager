@@ -1,0 +1,128 @@
+@page
+@model PIM.Web.Pages.MovieGroupSettingsModel
+@using PIM.Web.Pages
+@{
+    ViewData["Title"] = "Edit movie groups";
+    var message = TempData[MovieGroupSettingsModel.MessageKey] as string;
+    var messageIsError = TempData[MovieGroupSettingsModel.MessageIsErrorKey] is bool isError && isError;
+    var draftFor = TempData[MovieGroupSettingsModel.DraftForKey] as string;
+    var draftName = TempData[MovieGroupSettingsModel.DraftNameKey] as string;
+    var draftFolder = TempData[MovieGroupSettingsModel.DraftFolderKey] as string;
+    var draftKeywords = TempData[MovieGroupSettingsModel.DraftKeywordsKey] as string;
+    var newDraft = draftFor == MovieGroupSettingsModel.NewGroupDraft;
+    var messageFor = TempData[MovieGroupSettingsModel.MessageForKey] as string;
+    var messageInCard = messageFor != null &&
+                        (messageFor == MovieGroupSettingsModel.NewGroupDraft ||
+                         Model.Groups.Any(group => string.Equals(group.Name, messageFor, StringComparison.OrdinalIgnoreCase)));
+
+    bool MessageBelongsTo(string key) =>
+        messageInCard && string.Equals(messageFor, key, StringComparison.OrdinalIgnoreCase);
+}
+
+<style>
+    .group-card {
+        border: 1px solid #dfe3e8;
+        border-radius: .6rem;
+        background: #fff;
+        padding: 1rem;
+        margin-bottom: 1rem;
+        scroll-margin-top: 1rem;
+    }
+
+    .group-card:target {
+        border-color: #0d6efd;
+        box-shadow: 0 0 0 .15rem rgba(13, 110, 253, .12);
+    }
+
+    .group-card.is-draft {
+        border-color: #ffc107;
+    }
+</style>
+
+<div class="d-flex align-items-baseline gap-3 mb-1">
+    <h1 class="h3 mb-0">Edit movie groups</h1>
+    <a asp-page="/Holidays">Back to Movie Groups</a>
+</div>
+<p class="text-muted">
+    Each group has a folder its confirmed movies move into and the words that make PIM suggest a movie for it.
+    Saving here changes settings only: nothing is moved, and changing a folder leaves the old folder and its movies where they are.
+</p>
+
+@if (!string.IsNullOrWhiteSpace(message) && !messageInCard)
+{
+    <div class="alert @(messageIsError ? "alert-warning" : "alert-info")">@message</div>
+}
+
+@if (Model.LoadError != null)
+{
+    <div class="alert alert-danger">@Model.LoadError</div>
+}
+
+@foreach (var group in Model.Groups)
+{
+    var isDraft = draftFor != null && string.Equals(draftFor, group.Name, StringComparison.OrdinalIgnoreCase);
+    var folder = isDraft ? draftFolder : group.DestinationFolder;
+    var keywords = isDraft ? draftKeywords : string.Join(", ", group.Keywords);
+    var anchor = MovieGroupSettingsModel.GroupAnchor(group.Name);
+
+    <form method="post" asp-page-handler="Save" class="group-card @(isDraft ? "is-draft" : null)" id="@anchor">
+        <input type="hidden" name="name" value="@group.Name" />
+        <div class="d-flex align-items-baseline gap-2 mb-2">
+            <h2 class="h5 mb-0">@group.Name</h2>
+            @if (string.IsNullOrWhiteSpace(group.DestinationFolder))
+            {
+                <span class="badge bg-warning text-dark">No folder yet</span>
+            }
+            @if (isDraft)
+            {
+                <span class="small text-muted">Not saved yet; see why below.</span>
+            }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(message) && MessageBelongsTo(group.Name))
+        {
+            <div class="alert @(messageIsError ? "alert-warning" : "alert-info") py-2">@message</div>
+        }
+        <div class="row g-2">
+            <div class="col-md-6">
+                <label class="form-label small" for="@($"{anchor}-folder")">Folder for @group.Name movies (a full path, such as G:\[PLEX]\Movies - Holiday\Christmas or G:\[PLEX]\Movies - Batman)</label>
+                <input class="form-control" id="@($"{anchor}-folder")" name="folder" value="@folder" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small" for="@($"{anchor}-words")">Words to look for in titles and plots (comma separated)</label>
+                <textarea class="form-control" id="@($"{anchor}-words")" name="keywords" rows="2">@keywords</textarea>
+            </div>
+        </div>
+        <div class="d-flex gap-2 mt-2">
+            <button class="btn btn-sm btn-primary">Save @group.Name</button>
+            <button class="btn btn-sm btn-outline-danger ms-auto" asp-page-handler="Remove"
+                    data-prompt="Remove @group.Name from the list? Its folder and files are not touched." onclick="return confirm(this.dataset.prompt);">Remove</button>
+        </div>
+    </form>
+}
+
+<form method="post" asp-page-handler="Add" class="group-card @(newDraft ? "is-draft" : null)" id="@MovieGroupSettingsModel.AddAnchor">
+    <h2 class="h5">Add a group</h2>
+    @if (!string.IsNullOrWhiteSpace(message) && MessageBelongsTo(MovieGroupSettingsModel.NewGroupDraft))
+    {
+        <div class="alert alert-warning py-2">@message</div>
+    }
+    <div class="row g-2">
+        <div class="col-md-3">
+            <label class="form-label small" for="newName">Name</label>
+            <input class="form-control" id="newName" name="newName" value="@(newDraft ? draftName : null)" placeholder="e.g. Batman or Thanksgiving" />
+        </div>
+        <div class="col-md-5">
+            <label class="form-label small" for="newFolder">Folder (you can set it later)</label>
+            <input class="form-control" id="newFolder" name="newFolder" value="@(newDraft ? draftFolder : null)" placeholder="G:\[PLEX]\Movies - Batman" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small" for="newKeywords">Words to look for (comma separated)</label>
+            <input class="form-control" id="newKeywords" name="newKeywords" value="@(newDraft ? draftKeywords : null)" placeholder="Batman, Bruce Wayne, Gotham" />
+        </div>
+    </div>
+    <div class="form-text">
+        Words match whole words in a movie's title or its Plex/OMDb plot, so expect some suggestions you'll turn down.
+        For a series, add names that appear in plots, such as Bruce Wayne or Gotham for Batman.
+    </div>
+    <button class="btn btn-sm btn-outline-primary mt-2">Add group</button>
+</form>

@@ -15,9 +15,8 @@ using Xunit;
 namespace PIM.Tests;
 
 /// <summary>
-/// The Find form carries the holiday's folder. Regression: the folder used
-/// to live only in a separate Save form further down the page, so a folder
-/// typed and followed by Find movies was silently dropped.
+/// The Movie Groups page: Find picks a group and the folder to search; the
+/// group's own folder and words are set on the Edit groups page.
 /// </summary>
 public sealed class HolidaysPageTests : IDisposable
 {
@@ -32,6 +31,10 @@ public sealed class HolidaysPageTests : IDisposable
         Library = Path.Combine(_workspace.Root, "Movies");
         ChristmasFolder = Path.Combine(_workspace.Root, "Movies - Holiday", "Christmas");
 
+        var christmas = _store.GetHoliday("Christmas")!;
+        christmas.DestinationFolder = ChristmasFolder;
+        _store.SaveHoliday(christmas);
+
         var movie = Path.Combine(Library, "PG", "Elf (2003) {imdb-tt0319343}", "Elf (2003) {imdb-tt0319343}.mkv");
         Directory.CreateDirectory(Path.GetDirectoryName(movie)!);
         File.WriteAllBytes(movie, new byte[] { 1, 2, 3 });
@@ -44,79 +47,43 @@ public sealed class HolidaysPageTests : IDisposable
     public void Dispose() => _workspace.Dispose();
 
     [Fact]
-    public async Task Find_WithAHolidayFolder_SavesTheFolderAndSearches()
+    public async Task Find_UsesTheGroupsSavedFolder_AndChangesNoGroupSettings()
     {
+        var before = _store.GetHoliday("Christmas")!;
         var model = CreateModel();
 
-        await model.OnPostFindAsync("Christmas", Library, ChristmasFolder);
+        await model.OnPostFindAsync("Christmas", Library);
 
-        Assert.Equal(ChristmasFolder, _store.GetHoliday("Christmas")!.DestinationFolder);
         Assert.NotNull(_state.Search);
         Assert.Equal(ChristmasFolder, _state.Search!.DestinationFolder);
         Assert.Null(model.TempData["HolidayMessageIsError"]);
 
-        // The folder shows in the Find form next time the page opens.
-        var reopened = CreateModel();
-        reopened.OnGet();
-        Assert.Equal(ChristmasFolder, reopened.SelectedHoliday!.DestinationFolder);
+        var after = _store.GetHoliday("Christmas")!;
+        Assert.Equal(before.DestinationFolder, after.DestinationFolder);
+        Assert.Equal(before.Keywords, after.Keywords);
+
+        var reopened = Reopen();
+        Assert.Equal("Christmas", reopened.SelectedHoliday!.Name);
         Assert.Equal(Library, reopened.SearchFolder);
     }
 
     [Fact]
-    public async Task Find_WithoutAHolidayFolder_IsRefused_ButKeepsWhatWasTyped()
+    public async Task Find_ForAGroupWithoutAFolder_IsRefused_PointsToEditGroups_AndKeepsTheSearchFolder()
     {
         var model = CreateModel();
 
-        await model.OnPostFindAsync("Halloween", Library, "  ");
+        await model.OnPostFindAsync("Halloween", Library);
 
         Assert.Null(_state.Search);
         Assert.Equal(true, model.TempData["HolidayMessageIsError"]);
-        Assert.Contains("Enter the folder to put Halloween movies in", model.TempData["HolidayMessage"]?.ToString());
+        Assert.Contains("Halloween has no folder yet", model.TempData["HolidayMessage"]?.ToString());
+        Assert.Contains("Edit groups", model.TempData["HolidayMessage"]?.ToString());
+        Assert.Equal(string.Empty, _store.GetHoliday("Halloween")!.DestinationFolder);
         model.TempData.Save();
 
-        var reopened = CreateModel();
-        reopened.OnGet();
+        var reopened = Reopen();
         Assert.Equal("Halloween", reopened.SelectedHoliday!.Name);
         Assert.Equal(Library, reopened.SearchFolder);
-    }
-
-    [Fact]
-    public async Task Find_WithAFolderThatIsNotAFullPath_SavesNothing()
-    {
-        var model = CreateModel();
-
-        await model.OnPostFindAsync("Christmas", Library, @"Movies - Holiday\Christmas");
-
-        Assert.Equal(string.Empty, _store.GetHoliday("Christmas")!.DestinationFolder);
-        Assert.Null(_state.Search);
-        Assert.Equal(true, model.TempData["HolidayMessageIsError"]);
-    }
-
-    [Fact]
-    public async Task Find_WithTheSavedFolder_LeavesSettingsAlone()
-    {
-        _store.SaveHoliday(new HolidayDefinition { Name = "Christmas", DestinationFolder = ChristmasFolder, Keywords = { "Christmas" } });
-        var model = CreateModel();
-
-        await model.OnPostFindAsync("Christmas", Library, ChristmasFolder);
-
-        var christmas = _store.GetHoliday("Christmas")!;
-        Assert.Equal(ChristmasFolder, christmas.DestinationFolder);
-        Assert.Equal(new[] { "Christmas" }, christmas.Keywords);
-        Assert.NotNull(_state.Search);
-    }
-
-    [Fact]
-    public void SaveWords_KeepsTheFolderSetInTheFindForm()
-    {
-        _store.SaveHoliday(new HolidayDefinition { Name = "Christmas", DestinationFolder = ChristmasFolder, Keywords = { "Christmas" } });
-        var model = CreateModel();
-
-        model.OnPostSaveHoliday("Christmas", "Christmas, Santa, Grinch");
-
-        var christmas = _store.GetHoliday("Christmas")!;
-        Assert.Equal(ChristmasFolder, christmas.DestinationFolder);
-        Assert.Equal(new[] { "Christmas", "Santa", "Grinch" }, christmas.Keywords);
     }
 
     [Fact]
@@ -133,7 +100,7 @@ public sealed class HolidaysPageTests : IDisposable
     [Fact]
     public async Task Steps_FollowTheFlow_FindReviewDryRunMove()
     {
-        await CreateModel().OnPostFindAsync("Christmas", Library, ChristmasFolder);
+        await CreateModel().OnPostFindAsync("Christmas", Library);
 
         var found = Reopen();
         Assert.Equal(StepState.Done, found.StepFor(HolidaysModel.FindStep).State);
@@ -164,7 +131,7 @@ public sealed class HolidaysPageTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(other)!);
         File.WriteAllBytes(other, new byte[] { 1, 2, 3 });
 
-        await CreateModel().OnPostFindAsync("Christmas", Library, ChristmasFolder);
+        await CreateModel().OnPostFindAsync("Christmas", Library);
         CreateModel().OnPostDecide(MovieId("Elf"), "confirm");
         CreateModel().OnPostDryRun();
 
@@ -182,13 +149,13 @@ public sealed class HolidaysPageTests : IDisposable
     public async Task Find_ShowsItsResultInTheReviewStep_AndARefusalInTheFindStep()
     {
         var model = CreateModel();
-        var found = Assert.IsType<RedirectToPageResult>(await model.OnPostFindAsync("Christmas", Library, ChristmasFolder));
+        var found = Assert.IsType<RedirectToPageResult>(await model.OnPostFindAsync("Christmas", Library));
 
         Assert.Equal("step-review", found.Fragment);
         Assert.Equal(HolidaysModel.ReviewStep, model.TempData[HolidaysModel.MessageStepKey]);
 
         var refusedModel = CreateModel();
-        var refused = Assert.IsType<RedirectToPageResult>(await refusedModel.OnPostFindAsync("Halloween", Library, "  "));
+        var refused = Assert.IsType<RedirectToPageResult>(await refusedModel.OnPostFindAsync("Halloween", Library));
 
         Assert.Equal("step-find", refused.Fragment);
         Assert.Equal(HolidaysModel.FindStep, refusedModel.TempData[HolidaysModel.MessageStepKey]);
@@ -197,7 +164,7 @@ public sealed class HolidaysPageTests : IDisposable
     [Fact]
     public async Task AnAnswer_KeepsThePlaceOnThePage()
     {
-        await CreateModel().OnPostFindAsync("Christmas", Library, ChristmasFolder);
+        await CreateModel().OnPostFindAsync("Christmas", Library);
 
         var result = Assert.IsType<RedirectToPageResult>(CreateModel().OnPostDecide(MovieId("Elf"), "confirm"));
 
