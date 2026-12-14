@@ -95,12 +95,36 @@ public sealed class HolidayRunReport
 /// </summary>
 public sealed class HolidayWorkflowState
 {
+    private HolidayFindProgress? _findProgress;
+
     public HolidaySearch? Search { get; set; }
 
     public HolidayDryRunApproval? Approval { get; set; }
 
     public HolidayRunReport? LastRun { get; set; }
+
+    /// <summary>
+    /// How far a running search has got, for the page to show while it
+    /// waits; null when no search is running. Written by the search and read
+    /// by the page's progress requests, so it is replaced whole, never edited.
+    /// </summary>
+    public HolidayFindProgress? FindProgress
+    {
+        get => Volatile.Read(ref _findProgress);
+        set => Volatile.Write(ref _findProgress, value);
+    }
 }
+
+/// <summary>
+/// A running search's progress. <see cref="Total"/> is zero while file names
+/// are still being read.
+/// </summary>
+public sealed record HolidayFindProgress(
+    string GroupName,
+    int Checked,
+    int Total,
+    int Suggested,
+    int PlotLookups);
 
 /// <summary>
 /// Finds movies for one holiday in a folder, records the owner's answers, and
@@ -178,6 +202,24 @@ public sealed class HolidayMoviesService
                 $"The folder to search is the {holiday.Name} folder itself (or inside it). Search the folder your other movies are in.");
         }
 
+        _state.FindProgress = new HolidayFindProgress(holiday.Name, 0, 0, 0, 0);
+
+        try
+        {
+            return await SearchAsync(holiday, folder, destination, cancellationToken);
+        }
+        finally
+        {
+            _state.FindProgress = null;
+        }
+    }
+
+    private async Task<HolidaySearch> SearchAsync(
+        HolidayDefinition holiday,
+        string folder,
+        string destination,
+        CancellationToken cancellationToken)
+    {
         // The holiday's own folder is skipped if it sits inside the search
         // folder: those movies are already where they belong.
         var movies = _scanner.Scan(folder, destination);
@@ -208,6 +250,7 @@ public sealed class HolidayMoviesService
         }
 
         var lookups = 0;
+        var suggested = 0;
         var lookupsSkipped = 0;
         var titleOnlyWithoutKey = 0;
 
@@ -272,6 +315,16 @@ public sealed class HolidayMoviesService
             }
 
             candidate.Match = HolidayKeywordMatcher.Match(holiday.Keywords, movie.Title, plot);
+
+            if (candidate.Match != null)
+                suggested++;
+
+            _state.FindProgress = new HolidayFindProgress(
+                holiday.Name,
+                search.Candidates.Count,
+                movies.Count,
+                suggested,
+                lookups);
         }
 
         if (titleOnlyWithoutKey > 0)

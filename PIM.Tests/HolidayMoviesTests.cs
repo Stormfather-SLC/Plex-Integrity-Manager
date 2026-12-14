@@ -351,6 +351,33 @@ public sealed class HolidayMoviesServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Find_ReportsProgressWhileRunning_AndClearsItWhenDone()
+    {
+        HolidayFindProgress? during = null;
+        _plots.OnLookup = () => during = _state.FindProgress;
+
+        await _service.FindAsync("Christmas", Library);
+
+        Assert.NotNull(during);
+        Assert.Equal("Christmas", during!.GroupName);
+        Assert.Equal(4, during.Total);
+        Assert.InRange(during.Checked, 0, 3);
+        Assert.Null(_state.FindProgress);
+    }
+
+    [Fact]
+    public async Task Find_ThatStopsPartWay_ClearsItsProgress()
+    {
+        using var cancellation = new CancellationTokenSource();
+        _plots.OnLookup = cancellation.Cancel;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => _service.FindAsync("Christmas", Library, cancellation.Token));
+
+        Assert.Null(_state.FindProgress);
+    }
+
+    [Fact]
     public async Task Find_DoesNotLookUpPlotsForMoviesAlreadyAnswered()
     {
         _store.SetTag("Christmas", JingleId, HolidayTagState.Rejected, "Jingle All the Way", 1996);
@@ -583,11 +610,15 @@ public sealed class HolidayMoviesServiceTests : IDisposable
 
         public List<string> Requested { get; } = new();
 
+        /// <summary>Runs during each lookup, while the search is still going.</summary>
+        public Action? OnLookup { get; set; }
+
         public bool IsConfigured => true;
 
         public Task<MoviePlotResult> GetPlotAsync(string imdbId, CancellationToken cancellationToken = default)
         {
             Requested.Add(imdbId);
+            OnLookup?.Invoke();
             return Task.FromResult(Plots.TryGetValue(imdbId, out var plot)
                 ? new MoviePlotResult(true, null, null, plot, null)
                 : MoviePlotResult.Failed("Not found."));
