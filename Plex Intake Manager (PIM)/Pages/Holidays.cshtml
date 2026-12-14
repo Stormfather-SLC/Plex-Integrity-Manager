@@ -197,6 +197,7 @@
                     @foreach (var holiday in Model.Holidays)
                     {
                         <option value="@holiday.Name" data-folder="@holiday.DestinationFolder"
+                                data-edit="@Url.Page("/MovieGroupSettings", null, null, null, null, MovieGroupSettingsModel.GroupAnchor(holiday.Name))"
                                 selected="@(string.Equals(holiday.Name, Model.SelectedHoliday?.Name, StringComparison.OrdinalIgnoreCase))">@holiday.Name</option>
                     }
                 </select>
@@ -206,10 +207,12 @@
                 <input class="form-control" id="searchFolder" name="searchFolder" value="@Model.SearchFolder" />
             </div>
             <div class="col-md-9">
-                <label class="form-label small" for="destinationFolder">
-                    Put <span id="holidayFolderName">@(Model.SelectedHoliday?.Name ?? "the group's")</span> movies in, for example G:\[PLEX]\Movies - Holiday\Christmas or G:\[PLEX]\Movies - Batman
-                </label>
-                <input class="form-control" id="destinationFolder" name="destinationFolder" value="@Model.SelectedHoliday?.DestinationFolder" />
+                <div class="small">
+                    Confirmed movies move into:
+                    <span class="holiday-path" id="groupFolder">@Model.SelectedHoliday?.DestinationFolder</span>
+                    <span class="text-danger" id="groupFolderMissing" hidden="@(!string.IsNullOrWhiteSpace(Model.SelectedHoliday?.DestinationFolder))">no folder set yet.</span>
+                    <a id="groupEditLink" href="@Url.Page("/MovieGroupSettings", null, null, null, null, MovieGroupSettingsModel.GroupAnchor(Model.SelectedHoliday?.Name ?? string.Empty))">Edit this group</a>
+                </div>
             </div>
             <div class="col-md-3">
                 <button type="submit" class="btn btn-primary w-100">Find movies</button>
@@ -222,7 +225,8 @@
             <div class="small text-muted mt-1" id="findProgressText" aria-live="polite">Starting the search…</div>
         </div>
         <div class="form-text">
-            Searching only reads file names and Plex's library listing, and nothing is moved. The group's folder you enter here is saved for next time.
+            Searching only reads file names and Plex's library listing, and nothing is moved. A group's folder and words are set in
+            <a asp-page="/MovieGroupSettings">Edit groups</a>.
         </div>
     }
 }
@@ -502,48 +506,28 @@
     }
 </section>
 
-<section class="holiday-panel" id="@HolidaysModel.StepAnchor(HolidaysModel.GroupsStep)">
-    <h2 class="h5">Groups</h2>
-    @{ StepMessage(HolidaysModel.GroupsStep); }
-    <p class="small text-muted">
-        The words that make PIM suggest a movie for each group. They match whole words in the title or the Plex/OMDb
-        plot, so expect some suggestions you'll turn down. For a series, add names that appear in plots, such as
-        Bruce Wayne or Gotham for Batman. Each group's folder is set in Find a group's movies above.
-    </p>
-    @foreach (var holiday in Model.Holidays)
-    {
-        <form method="post" asp-page-handler="SaveHoliday" class="border rounded p-2 mb-2">
-            <input type="hidden" name="name" value="@holiday.Name" />
-            <div class="row g-2">
-                <div class="col-md-2 fw-semibold pt-2">@holiday.Name</div>
-                <div class="col-md-4">
-                    <div class="form-label small">Folder</div>
-                    @if (string.IsNullOrWhiteSpace(holiday.DestinationFolder))
-                    {
-                        <div class="small text-muted">Not set yet. Enter it in Find a group's movies above.</div>
-                    }
-                    else
-                    {
-                        <div class="holiday-path">@holiday.DestinationFolder</div>
-                        <div class="small text-muted">Change it in Find a group's movies above.</div>
-                    }
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label small">Words to look for (comma separated)</label>
-                    <textarea class="form-control form-control-sm" name="keywords" rows="2">@string.Join(", ", holiday.Keywords)</textarea>
-                </div>
-            </div>
-            <div class="d-flex gap-2 mt-2">
-                <button class="btn btn-sm btn-primary">Save words</button>
-                <button class="btn btn-sm btn-outline-danger" asp-page-handler="RemoveHoliday"
-                        data-prompt="Remove @holiday.Name from the list? Its folder and files are not touched." onclick="return confirm(this.dataset.prompt);">Remove</button>
-            </div>
-        </form>
-    }
-    <form method="post" asp-page-handler="AddHoliday" class="d-flex gap-2 mt-2">
-        <input class="form-control form-control-sm" style="max-width: 16rem" name="newName" placeholder="Another group, e.g. Batman or Thanksgiving" />
-        <button class="btn btn-sm btn-outline-primary">Add group</button>
-    </form>
+<section class="holiday-panel" id="groups">
+    <div class="d-flex align-items-baseline gap-3 mb-2">
+        <h2 class="h5 mb-0">Groups</h2>
+        <a asp-page="/MovieGroupSettings">Edit groups</a>
+    </div>
+    <ul class="list-unstyled small mb-0">
+        @foreach (var holiday in Model.Holidays)
+        {
+            <li class="mb-1">
+                <span class="fw-semibold">@holiday.Name</span>:
+                @if (string.IsNullOrWhiteSpace(holiday.DestinationFolder))
+                {
+                    <span class="text-danger">no folder yet</span>
+                }
+                else
+                {
+                    <span class="holiday-path">@holiday.DestinationFolder</span>
+                }
+                <span class="text-muted">· @holiday.Keywords.Count word(s)</span>
+            </li>
+        }
+    </ul>
 </section>
 
 @{
@@ -602,8 +586,10 @@
     <script>
         function showHolidayFolder(select) {
             const option = select.options[select.selectedIndex];
-            document.getElementById('destinationFolder').value = option.dataset.folder || '';
-            document.getElementById('holidayFolderName').innerText = option.value;
+            const folder = option.dataset.folder || '';
+            document.getElementById('groupFolder').innerText = folder;
+            document.getElementById('groupFolderMissing').hidden = folder !== '';
+            document.getElementById('groupEditLink').href = option.dataset.edit;
         }
 
         function filterHolidayRows(text) {

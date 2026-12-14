@@ -188,7 +188,7 @@ public sealed class HolidayMoviesService
         if (string.IsNullOrWhiteSpace(holiday.DestinationFolder))
         {
             throw new InvalidOperationException(
-                $"Enter the folder to put {holiday.Name} movies in (for example G:\\[PLEX]\\Movies - {holiday.Name}), then click Find movies.");
+                $"{holiday.Name} has no folder yet. Set the folder its movies move into in Edit groups, then click Find movies.");
         }
 
         var folder = NormalizeFolder(searchFolder)

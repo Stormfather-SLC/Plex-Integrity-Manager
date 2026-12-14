@@ -51,7 +51,6 @@ public class HolidaysModel : PageModel
     public const string ReviewStep = "review";
     public const string DryRunStep = "dryrun";
     public const string MoveStep = "move";
-    public const string GroupsStep = "groups";
 
     public string SearchFolder { get; private set; } = string.Empty;
 
@@ -116,64 +115,17 @@ public class HolidaysModel : PageModel
     }
 
     /// <summary>
-    /// Saves a holiday's words. Its folder is set only in the Find form, so
-    /// it is never changed here.
+    /// Searches for the group's movies. The group's folder and words are set
+    /// on the Edit groups page; this form only picks the group and the folder
+    /// to search, which is kept for the page even when the search is refused.
     /// </summary>
-    public IActionResult OnPostSaveHoliday(string name, string? keywords) =>
-        Exclusive(SettingsAction, GroupsStep, GroupsStep, () =>
-        {
-            var existing = _store.GetHoliday(name)
-                           ?? throw new InvalidOperationException($"There is no group named '{name}'.");
-
-            existing.Keywords = SplitKeywords(keywords);
-            _store.SaveHoliday(existing);
-            return $"Saved the words for {existing.Name}.";
-        });
-
-    public IActionResult OnPostAddHoliday(string? newName) =>
-        Exclusive(SettingsAction, GroupsStep, GroupsStep, () =>
-        {
-            var name = newName?.Trim() ?? string.Empty;
-
-            if (_store.GetHoliday(name) != null)
-                throw new InvalidOperationException($"{name} is already in the list.");
-
-            _store.SaveHoliday(new HolidayDefinition { Name = name });
-            return $"Added {name}. Pick it in Find a group's movies to set its folder; its words are below.";
-        });
-
-    public IActionResult OnPostRemoveHoliday(string name) =>
-        Exclusive(SettingsAction, GroupsStep, GroupsStep, () =>
-        {
-            if (!_store.RemoveHoliday(name))
-                throw new InvalidOperationException($"There is no group named '{name}'.");
-
-            return $"Removed {name}. Movies you confirmed for it are still remembered if you add it again.";
-        });
-
-    /// <summary>
-    /// Searches for the holiday's movies. The holiday's folder is entered in
-    /// the same form, so a new or changed folder is saved first; what the
-    /// owner typed is kept for the page even when the search is refused.
-    /// </summary>
-    public Task<IActionResult> OnPostFindAsync(string holiday, string? searchFolder, string? destinationFolder) =>
+    public Task<IActionResult> OnPostFindAsync(string holiday, string? searchFolder) =>
         ExclusiveAsync(FindAction, ReviewStep, FindStep, async () =>
         {
             TempData[SelectedHolidayKey] = holiday;
 
             if (!string.IsNullOrWhiteSpace(searchFolder))
                 _store.SetLastSearchFolder(searchFolder.Trim());
-
-            var definition = _store.GetHoliday(holiday)
-                             ?? throw new InvalidOperationException($"There is no group named '{holiday}'.");
-            var folder = destinationFolder?.Trim() ?? string.Empty;
-
-            if (destinationFolder != null &&
-                !string.Equals(folder, definition.DestinationFolder, StringComparison.OrdinalIgnoreCase))
-            {
-                definition.DestinationFolder = folder;
-                _store.SaveHoliday(definition);
-            }
 
             var search = await _holidays.FindAsync(
                 holiday,
@@ -327,11 +279,6 @@ public class HolidaysModel : PageModel
         "rejected" => 5,
         _ => 4
     };
-
-    private static List<string> SplitKeywords(string? keywords) =>
-        (keywords ?? string.Empty)
-        .Split(new[] { ',', ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-        .ToList();
 
     /// <summary>
     /// PIM runs one action at a time, here and on the main page, because a
