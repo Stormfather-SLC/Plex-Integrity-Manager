@@ -26,7 +26,17 @@ public interface IWorkflowStateStore
     /// Makes <paramref name="movies"/> the current scan for
     /// <paramref name="sourceRoot"/> and writes it to durable storage.
     /// </summary>
-    void SaveMovies(List<Movie> movies, string sourceRoot);
+    /// <param name="isNewScan">
+    /// The source folder was just scanned, so the scan time starts over.
+    /// Saving a decision or a rebuilt plan keeps the original scan time.
+    /// </param>
+    void SaveMovies(List<Movie> movies, string sourceRoot, bool isNewScan = false);
+
+    /// <summary>
+    /// When the source folder was scanned for the current results. Null when
+    /// there is no scan, or it was saved before PIM recorded the time.
+    /// </summary>
+    DateTime? GetScannedUtc();
 
     /// <summary>Discards the scan and any dry-run approval.</summary>
     void ClearMovies();

@@ -90,6 +90,17 @@ namespace PIM.Web.Pages
                 .OrderBy(row => row.SortOrder)
                 .ToList();
 
+        /// <summary>
+        /// Says that the results come from a saved scan, and when it was made.
+        /// Null when there is no scan.
+        /// </summary>
+        public string? SavedScanText { get; private set; }
+
+        public static string DescribeSavedScan(DateTime? scannedUtc) =>
+            scannedUtc.HasValue
+                ? $"Showing your saved scan from {DateTime.SpecifyKind(scannedUtc.Value, DateTimeKind.Utc).ToLocalTime():MMM d, yyyy, h:mm tt}."
+                : "Showing your saved scan.";
+
         public FileNode? PreviewTree { get; set; }
 
         public DryRunPreviewResult? DryRunPreview { get; set; }
@@ -387,7 +398,7 @@ namespace PIM.Web.Pages
                         _progress.Processed++;
                     }
 
-                    _workflowState.SaveMovies(movies, rootPath);
+                    _workflowState.SaveMovies(movies, rootPath, isNewScan: true);
                     _progress.LastScanSucceeded = true;
                     _logger.LogInformation(
                         "Movie scan completed with {MovieCount} discovered movie file(s).",
@@ -1824,8 +1835,11 @@ namespace PIM.Web.Pages
             {
                 Movies = new List<Movie>();
                 PreviewTree = null;
+                SavedScanText = null;
                 return;
             }
+
+            SavedScanText = DescribeSavedScan(_workflowState.GetScannedUtc());
 
             var planInputsChanged = cachedMovies.Any(movie =>
                 !string.IsNullOrWhiteSpace(movie.TargetPath) &&
