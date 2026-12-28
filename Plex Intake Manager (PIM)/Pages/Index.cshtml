@@ -441,6 +441,14 @@
 
 <p>
     <strong>Total Movies: @Model.Movies.Count</strong>
+    @if (Model.SavedScanText != null)
+    {
+        <br />
+        <span class="text-muted" id="savedScanText">
+            @Model.SavedScanText
+            Scan again only if your files have changed. A new scan starts over, including any matches and IMDb IDs you chose.
+        </span>
+    }
 </p>
 
 <br />

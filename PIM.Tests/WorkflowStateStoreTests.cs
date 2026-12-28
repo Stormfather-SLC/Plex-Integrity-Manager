@@ -54,6 +54,53 @@ public sealed class WorkflowStateStoreTests
     }
 
     [Fact]
+    public void ScanTime_IsKeptAcrossDecisionsAndRestarts_AndOnlyANewScanChangesIt()
+    {
+        using var workspace = new TempWorkspace("PIM-WorkflowState-Tests");
+        var configuration = CreateConfiguration(workspace);
+        var scanned = new DateTimeOffset(2026, 12, 27, 20, 15, 0, TimeSpan.Zero);
+        var clock = new ManualTimeProvider(scanned);
+        var store = CreateStore(configuration, clock);
+        var movies = new List<Movie> { CreateReadyMovie(workspace, CreateProfile(workspace)) };
+        Assert.Null(store.GetScannedUtc());
+
+        store.SaveMovies(movies, workspace.SourceRoot, isNewScan: true);
+        clock.Advance(TimeSpan.FromHours(1));
+        store.SaveMovies(movies, workspace.SourceRoot);
+
+        var restarted = CreateStore(configuration, clock);
+        Assert.Equal(scanned.UtcDateTime, restarted.GetScannedUtc());
+
+        restarted.SaveMovies(movies, workspace.SourceRoot, isNewScan: true);
+        Assert.Equal(scanned.UtcDateTime.AddHours(1), restarted.GetScannedUtc());
+
+        restarted.ClearMovies();
+        Assert.Null(restarted.GetScannedUtc());
+    }
+
+    [Fact]
+    public void ScanSavedBeforeScanTimesWereRecorded_StillLoads()
+    {
+        using var workspace = new TempWorkspace("PIM-WorkflowState-Tests");
+        var configuration = CreateConfiguration(workspace);
+        CreateStore(configuration).SaveMovies(
+            new List<Movie> { CreateReadyMovie(workspace, CreateProfile(workspace)) },
+            workspace.SourceRoot);
+        var path = Path.Combine(workspace.StateDirectory, "scan.json");
+        var json = File.ReadAllText(path);
+        Assert.Contains("\"ScannedUtc\":null,", json);
+        File.WriteAllText(path, json.Replace("\"ScannedUtc\":null,", string.Empty));
+
+        var restarted = CreateStore(configuration);
+
+        Assert.True(restarted.TryGetMovies(out _));
+        Assert.Null(restarted.GetScannedUtc());
+        Assert.Equal(
+            "Showing your saved scan.",
+            PIM.Web.Pages.IndexModel.DescribeSavedScan(restarted.GetScannedUtc()));
+    }
+
+    [Fact]
     public void DryRunApproval_SurvivesRestartAndStillMatchesOnlyTheSamePlan()
     {
         using var workspace = new TempWorkspace("PIM-WorkflowState-Tests");

@@ -51,6 +51,7 @@ public sealed class JsonWorkflowStateStore : IWorkflowStateStore
     private bool _loaded;
     private List<Movie>? _movies;
     private string? _moviesSourceRoot;
+    private DateTime? _scannedUtc;
     private DryRunPreviewResult? _dryRunPreview;
     private DryRunApproval? _dryRunApproval;
 
@@ -104,7 +105,7 @@ public sealed class JsonWorkflowStateStore : IWorkflowStateStore
         }
     }
 
-    public void SaveMovies(List<Movie> movies, string sourceRoot)
+    public void SaveMovies(List<Movie> movies, string sourceRoot, bool isNewScan = false)
     {
         ArgumentNullException.ThrowIfNull(movies);
 
@@ -115,16 +116,29 @@ public sealed class JsonWorkflowStateStore : IWorkflowStateStore
             _movies = movies;
             _moviesSourceRoot = sourceRoot ?? string.Empty;
 
+            if (isNewScan)
+                _scannedUtc = _timeProvider.GetUtcNow().UtcDateTime;
+
             TryWrite(
                 _scanPath,
                 new ScanDocument
                 {
                     SchemaVersion = SchemaVersion,
                     SavedUtc = _timeProvider.GetUtcNow().UtcDateTime,
+                    ScannedUtc = _scannedUtc,
                     SourceRoot = _moviesSourceRoot,
                     Movies = movies
                 },
                 "scan");
+        }
+    }
+
+    public DateTime? GetScannedUtc()
+    {
+        lock (_syncRoot)
+        {
+            EnsureLoaded();
+            return _movies == null ? null : _scannedUtc;
         }
     }
 
@@ -194,6 +208,7 @@ public sealed class JsonWorkflowStateStore : IWorkflowStateStore
     {
         _movies = null;
         _moviesSourceRoot = null;
+        _scannedUtc = null;
         TryDelete(_scanPath, "scan");
         InvalidateDryRunCore();
     }
@@ -230,6 +245,7 @@ public sealed class JsonWorkflowStateStore : IWorkflowStateStore
         {
             _movies = scan.Movies;
             _moviesSourceRoot = scan.SourceRoot;
+            _scannedUtc = scan.ScannedUtc;
             _logger.LogInformation(
                 "Restored a saved scan with {MovieCount} movie(s) from {SavedUtc:u}.",
                 scan.Movies.Count,
@@ -406,6 +422,9 @@ public sealed class JsonWorkflowStateStore : IWorkflowStateStore
         public int SchemaVersion { get; set; }
 
         public DateTime SavedUtc { get; set; }
+
+        /// <summary>Null in files saved before the scan time was recorded.</summary>
+        public DateTime? ScannedUtc { get; set; }
 
         public string SourceRoot { get; set; } = string.Empty;
 
