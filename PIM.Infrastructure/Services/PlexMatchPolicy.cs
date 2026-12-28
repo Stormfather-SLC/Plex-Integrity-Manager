@@ -53,6 +53,38 @@ public static class PlexMatchPolicy
                     relationship);
         }
 
+        // Plex has this exact file matched to a different movie. Only an IMDb
+        // ID the owner entered, and OMDb resolved, outranks Plex; an ID that
+        // merely came from the file name does not. Moving a file Plex tracks
+        // still belongs to Reorganize / Migrate, even when Plex also has the
+        // right movie as another file.
+        if (!string.IsNullOrWhiteSpace(plexResult.SourceTrackedAs))
+        {
+            if (libraryGoal != LibraryGoal.ReorganizationMigration)
+            {
+                return new PlexMatchPolicyDecision(
+                    false,
+                    $"Plex tracks this file as a different movie: {plexResult.SourceTrackedAs}. Use the Reorganize / Migrate workflow to move a file Plex already tracks.",
+                    relationship);
+            }
+
+            if (!movie.IsImdbIdConfirmedByOwner)
+            {
+                return new PlexMatchPolicyDecision(
+                    false,
+                    $"Plex tracks this file as a different movie: {plexResult.SourceTrackedAs}. Enter the movie's IMDb ID in Movie Results to confirm which one is right.",
+                    relationship);
+            }
+
+            if (plexResult.ConflictType == PlexLibraryConflictType.TracksThisFileAsDifferentMovie)
+            {
+                return new PlexMatchPolicyDecision(
+                    true,
+                    $"Plex has this file as {plexResult.SourceTrackedAs}. You confirmed {movie.Title} ({movie.Year}), IMDb {movie.ImdbId}, so PIM uses your choice. PIM does not change Plex, which may keep its old match after the move.",
+                    relationship);
+            }
+        }
+
         // Same movie as a different file: it may be a better or different
         // version, so the user decides. Consolidation exists to avoid adding
         // copies, so it keeps these blocked.

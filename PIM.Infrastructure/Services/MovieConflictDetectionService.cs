@@ -110,6 +110,8 @@ namespace PIM.Infrastructure.Services
                     plexPolicy?.IsTrackedMigration ?? false,
                     plexResult.ExistingPath ?? "<none>");
 
+                movie.PlexTrackedAs = plexResult.SourceTrackedAs;
+
                 if (plexPolicy?.IsTrackedMigration == true)
                 {
                     movie.IsPlexTrackedMigration = true;
@@ -284,6 +286,7 @@ namespace PIM.Infrastructure.Services
             movie.ExistingPlexSizeBytes = null;
             movie.IsPlexTrackedMigration = false;
             movie.PlexTrackedMigrationReason = null;
+            movie.PlexTrackedAs = null;
             // PlexDuplicateAcceptedPath is the user's decision and is kept.
             movie.IsPossiblePlexDuplicate = false;
 

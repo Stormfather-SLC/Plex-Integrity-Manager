@@ -28,7 +28,7 @@ The main workflow in `Pages/Index.cshtml.cs` is:
 2. `IMetadataService` enriches missing data through OMDb.
 3. `IDuplicateService` assigns duplicate/review/approval decisions.
 4. `IRenameService.GeneratePreview` uses `IDestinationPathBuilder` to create the proposed path.
-5. `IMovieConflictDetectionService` checks incoming collisions, the destination filesystem, and the read-only Plex library index.
+5. `IMovieConflictDetectionService` checks incoming collisions, the destination filesystem, and the read-only Plex library index. When Plex has the source file itself matched to a different movie, that blocks the move unless the owner entered the IMDb ID and OMDb resolved it (`Movie.IsImdbIdConfirmedByOwner`, Reorganize / Migrate only); an ID read from a file name never overrides Plex.
 6. `IDryRunPreviewService` and `PreviewTreeService` present the plan, review items, and errors.
 7. A live commit is allowed only when its profile revision and plan fingerprint match a preceding cached dry run. `RenameService` rechecks conflicts, refuses overwrite, and constrains targets under the selected destination root.
 
