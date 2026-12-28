@@ -1,3 +1,5 @@
+using PIM.Core.Models;
+
 namespace PIM.Web.Pages;
 
 /// <summary>
@@ -22,6 +24,26 @@ public sealed class QueuedDecision
 
     /// <summary>The IMDb ID or page link typed for <see cref="ImdbId"/>.</summary>
     public string? Value { get; set; }
+
+    /// <summary>
+    /// The title and year the owner was shown for <see cref="ImdbId"/> and
+    /// chose with "Use this movie". Empty when the ID was not looked up first.
+    /// </summary>
+    public string? ConfirmedTitle { get; set; }
+
+    public int? ConfirmedYear { get; set; }
+
+    /// <summary>
+    /// The movie's open suggestion is exactly the one the owner was shown and
+    /// chose, so asking again would only repeat the question.
+    /// </summary>
+    public bool Confirms(Movie movie, string imdbId) =>
+        !string.IsNullOrWhiteSpace(ConfirmedTitle) &&
+        ConfirmedYear.HasValue &&
+        movie.CanAcceptMetadataSuggestion &&
+        string.Equals(movie.SuggestedImdbId, imdbId, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(movie.SuggestedTitle, ConfirmedTitle, StringComparison.Ordinal) &&
+        movie.SuggestedYear == ConfirmedYear;
 
     public string Label => Kind switch
     {

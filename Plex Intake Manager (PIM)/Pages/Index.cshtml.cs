@@ -604,6 +604,57 @@ namespace PIM.Web.Pages
             });
         }
 
+        /// <summary>
+        /// Says which movie an IMDb ID belongs to, so the owner can check it
+        /// before choosing it. Reads only: the movie, the plan and any dry-run
+        /// approval are left alone, so it does not need the one-action gate.
+        /// </summary>
+        public async Task<JsonResult> OnPostLookUpImdbIdAsync(Guid movieId, string? imdbId)
+        {
+            static JsonResult NotFound(string message) => new(new { found = false, message });
+
+            if (!ImdbIdInput.TryNormalize(imdbId, out var normalizedImdbId))
+                return NotFound("Enter one IMDb ID such as tt0088794, or paste the movie's IMDb page address.");
+
+            if (!TryGetCachedMovies(out var movies))
+                return NotFound("The scan is no longer available. Scan the source folder again.");
+
+            var movie = movies.SingleOrDefault(candidate => candidate.Id == movieId);
+
+            if (movie == null || !movie.CanEnterImdbId)
+                return NotFound("That movie no longer needs an IMDb ID.");
+
+            // A separate movie with only the ID: nothing to compare it with,
+            // so OMDb's answer comes back as it is.
+            var lookup = new Movie { ImdbId = normalizedImdbId };
+            await _metadata.EnrichAsync(lookup);
+
+            if (!lookup.MetadataFetched || string.IsNullOrWhiteSpace(lookup.Title))
+            {
+                return NotFound(
+                    lookup.MetadataLookupFailureType is
+                        MetadataLookupFailureType.MovieNotFound or
+                        MetadataLookupFailureType.None
+                        ? $"OMDb has no movie with IMDb ID {normalizedImdbId}. Check the ID and try again."
+                        : $"{AttentionReason(lookup)}.");
+            }
+
+            var differs =
+                !string.Equals(lookup.Title, movie.Title, StringComparison.OrdinalIgnoreCase) ||
+                lookup.Year != movie.Year;
+
+            return new JsonResult(new
+            {
+                found = true,
+                imdbId = normalizedImdbId,
+                title = lookup.Title,
+                year = lookup.Year,
+                message = differs
+                    ? $"This file is currently read as {movie.Title ?? "title unknown"} ({movie.Year?.ToString() ?? "year unknown"})."
+                    : string.Empty
+            });
+        }
+
         public Task<IActionResult> OnPostSetImdbIdAsync(Guid movieId, string? imdbId) =>
             RunExclusiveAsync(DecisionAction, () => SetImdbIdAsync(movieId, imdbId));
 
@@ -1014,9 +1065,22 @@ namespace PIM.Web.Pages
                         movie, movies, profile, sourceRoot, libraryGoal, rebuildPlan: false);
 
                 case QueuedDecision.ImdbId:
-                    return ImdbIdInput.TryNormalize(decision.Value, out var imdbId) &&
-                           await _metadataSuggestion.ApplyImdbIdAsync(
-                               movie, imdbId, movies, profile, sourceRoot, libraryGoal, rebuildPlan: false);
+                    if (!ImdbIdInput.TryNormalize(decision.Value, out var imdbId) ||
+                        !await _metadataSuggestion.ApplyImdbIdAsync(
+                            movie, imdbId, movies, profile, sourceRoot, libraryGoal, rebuildPlan: false))
+                    {
+                        return false;
+                    }
+
+                    // The owner already saw this movie and chose it. If OMDb
+                    // now answers differently, it stays in review instead.
+                    if (decision.Confirms(movie, imdbId))
+                    {
+                        await _metadataSuggestion.AcceptAsync(
+                            movie, movies, profile, sourceRoot, libraryGoal, rebuildPlan: false);
+                    }
+
+                    return true;
 
                 case QueuedDecision.AddPlexDuplicate:
                     return TryApplyPlexDuplicateDecision(movie, addAnyway: true);
