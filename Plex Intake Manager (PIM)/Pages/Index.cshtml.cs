@@ -595,7 +595,7 @@ namespace PIM.Web.Pages
             SetCachedMovies(movies);
 
             TempData["Message"] = movie.NeedsReview || movie.HasError
-                ? $"Suggested match applied for '{movie.FileName}', but the item remains blocked: {movie.ReviewReason ?? movie.ErrorMessage ?? movie.Status}."
+                ? $"Suggested match applied for '{movie.FileName}', but the item remains blocked: {AttentionReason(movie)}."
                 : $"Suggested match applied for '{movie.FileName}'. The downstream plan was rebuilt; run a new dry run before live commit.";
 
             return RedirectToPage(new
@@ -664,7 +664,7 @@ namespace PIM.Web.Pages
             SetCachedMovies(movies);
 
             TempData["Message"] = movie.NeedsReview || movie.HasError
-                ? $"{normalizedImdbId} was looked up for '{movie.FileName}', but the item still needs review: {movie.ReviewReason ?? movie.ErrorMessage ?? movie.Status}."
+                ? DescribeUnresolvedImdbId(movie, normalizedImdbId)
                 : $"{normalizedImdbId} identified '{movie.FileName}' as {movie.Title} ({movie.Year}). Run a new dry run before live commit.";
 
             return RedirectToPage(new
@@ -732,7 +732,7 @@ namespace PIM.Web.Pages
             SetCachedMovies(movies);
 
             TempData["Message"] = movie.NeedsReview || movie.HasError
-                ? $"'{movie.FileName}' keeps the name from its file, {keptName}, but it still needs attention: {movie.ReviewReason ?? movie.ErrorMessage ?? movie.Status}."
+                ? $"'{movie.FileName}' keeps the name from its file, {keptName}, but it still needs attention: {AttentionReason(movie)}."
                 : $"'{movie.FileName}' keeps the name from its file, {keptName}, with IMDb ID {movie.ImdbId}. Run a new dry run before live commit.";
 
             return RedirectToPage(new
@@ -1035,6 +1035,22 @@ namespace PIM.Web.Pages
             }
         }
 
+        /// <summary>
+        /// Why a movie still needs attention, without its final period so it
+        /// can end a sentence.
+        /// </summary>
+        private static string AttentionReason(Movie movie) =>
+            (movie.ReviewReason ?? movie.ErrorMessage ?? movie.Status).TrimEnd('.', ' ');
+
+        /// <summary>
+        /// Says whether an entered IMDb ID settled which movie this is, so a
+        /// remaining block is not mistaken for a problem with the ID.
+        /// </summary>
+        private static string DescribeUnresolvedImdbId(Movie movie, string? imdbId) =>
+            movie.IsImdbIdConfirmedByOwner
+                ? $"{imdbId} identified '{movie.FileName}' as {movie.Title} ({movie.Year}), but it can't be moved yet. {AttentionReason(movie)}."
+                : $"{imdbId} was looked up for '{movie.FileName}', but it still needs review: {AttentionReason(movie)}.";
+
         private static string DescribeAppliedDecisions(
             int queuedCount,
             List<(QueuedDecision Decision, Movie Movie)> applied,
@@ -1055,7 +1071,7 @@ namespace PIM.Web.Pages
             foreach (var (_, movie) in applied.Where(item => item.Decision.Kind == QueuedDecision.ImdbId))
             {
                 parts.Add(movie.NeedsReview || movie.HasError
-                    ? $"{movie.ImdbId} was looked up for '{movie.FileName}', but it still needs review: {movie.ReviewReason ?? movie.ErrorMessage ?? movie.Status}."
+                    ? DescribeUnresolvedImdbId(movie, movie.ImdbId)
                     : $"{movie.ImdbId} identified '{movie.FileName}' as {movie.Title} ({movie.Year}).");
             }
 
@@ -1133,7 +1149,7 @@ namespace PIM.Web.Pages
             SetCachedMovies(movies);
 
             TempData["Message"] = movie.NeedsReview || movie.HasError
-                ? $"'{movie.FileName}' no longer keeps the name from its file and needs your decision again: {movie.ReviewReason ?? movie.ErrorMessage ?? movie.Status}."
+                ? $"'{movie.FileName}' no longer keeps the name from its file and needs your decision again: {AttentionReason(movie)}."
                 : $"'{movie.FileName}' no longer keeps the name from its file. Run a new dry run before live commit.";
 
             return RedirectToPage(new
@@ -1198,7 +1214,7 @@ namespace PIM.Web.Pages
             TempData["Message"] = !addAnyway
                 ? $"'{movie.FileName}' will be skipped again because Plex already has this movie. Run a new dry run before live commit."
                 : movie.NeedsReview || movie.HasError
-                    ? $"'{movie.FileName}' will be added alongside the Plex copy, but it remains blocked: {movie.ReviewReason ?? movie.ErrorMessage ?? movie.Status}."
+                    ? $"'{movie.FileName}' will be added alongside the Plex copy, but it remains blocked: {AttentionReason(movie)}."
                     : $"'{movie.FileName}' will be added alongside the existing Plex copy; Plex will then have both. Nothing is deleted. Run a new dry run before live commit.";
 
             return RedirectToPage(new
@@ -1285,7 +1301,7 @@ namespace PIM.Web.Pages
             SetCachedMovies(movies);
 
             TempData["Message"] = movie.NeedsReview || movie.HasError
-                ? $"The file name of '{movie.FileName}' was confirmed, but it remains blocked: {movie.ReviewReason ?? movie.ErrorMessage ?? movie.Status}."
+                ? $"The file name of '{movie.FileName}' was confirmed, but it remains blocked: {AttentionReason(movie)}."
                 : $"The file name of '{movie.FileName}' was confirmed. Run a new dry run before live commit.";
 
             return RedirectToPage(new
@@ -1334,7 +1350,7 @@ namespace PIM.Web.Pages
             SetCachedMovies(movies);
 
             TempData["Message"] = movie.NeedsReview || movie.HasError
-                ? $"'{movie.FileName}' was chosen as the copy to keep, but it remains blocked: {movie.ReviewReason ?? movie.ErrorMessage ?? movie.Status}."
+                ? $"'{movie.FileName}' was chosen as the copy to keep, but it remains blocked: {AttentionReason(movie)}."
                 : $"'{movie.FileName}' was chosen as the copy to keep. The other copies will be skipped, not deleted. Run a new dry run before live commit.";
 
             return RedirectToPage(new

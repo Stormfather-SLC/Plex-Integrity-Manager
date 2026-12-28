@@ -64,7 +64,7 @@ public static class PlexMatchPolicy
             {
                 return new PlexMatchPolicyDecision(
                     false,
-                    $"Plex tracks this file as a different movie: {plexResult.SourceTrackedAs}. Use the Reorganize / Migrate workflow to move a file Plex already tracks.",
+                    $"Plex has matched this file to a different movie: {plexResult.SourceTrackedAs}. To rename or move a file that is already in Plex, change the workflow to Reorganize / Migrate and save settings.",
                     relationship);
             }
 
@@ -72,7 +72,7 @@ public static class PlexMatchPolicy
             {
                 return new PlexMatchPolicyDecision(
                     false,
-                    $"Plex tracks this file as a different movie: {plexResult.SourceTrackedAs}. Enter the movie's IMDb ID in Movie Results to confirm which one is right.",
+                    $"Plex has matched this file to a different movie: {plexResult.SourceTrackedAs}. Enter the movie's IMDb ID in Movie Results to confirm which one is right.",
                     relationship);
             }
 
@@ -80,7 +80,7 @@ public static class PlexMatchPolicy
             {
                 return new PlexMatchPolicyDecision(
                     true,
-                    $"Plex has this file as {plexResult.SourceTrackedAs}. You confirmed {movie.Title} ({movie.Year}), IMDb {movie.ImdbId}, so PIM uses your choice. PIM does not change Plex, which may keep its old match after the move.",
+                    $"Plex has matched this file to {plexResult.SourceTrackedAs}. You confirmed {movie.Title} ({movie.Year}), IMDb {movie.ImdbId}, so PIM uses your choice. PIM does not change Plex, which may keep its old match after the move.",
                     relationship);
             }
         }

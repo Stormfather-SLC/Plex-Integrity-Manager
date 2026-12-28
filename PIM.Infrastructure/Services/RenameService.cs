@@ -1067,7 +1067,7 @@ namespace PIM.Infrastructure.Services
             if (movie.IsPlexTrackedAsDifferentMovie && movie.IsImdbIdConfirmedByOwner)
             {
                 decisions.Add(
-                    $"User entered IMDb ID {movie.ImdbId} for this file, which Plex has as {movie.PlexTrackedAs}");
+                    $"User entered IMDb ID {movie.ImdbId} for this file, which Plex has matched to {movie.PlexTrackedAs}");
             }
 
             if (movie.IsManuallyKept)

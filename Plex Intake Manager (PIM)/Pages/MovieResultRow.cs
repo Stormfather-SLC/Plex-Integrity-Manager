@@ -374,7 +374,7 @@ public sealed class MovieResultRow
 
                 if (movie.IsPlexTrackedAsDifferentMovie && movie.CanEnterImdbId)
                 {
-                    return $"Plex has this file as {movie.PlexTrackedAs}; " +
+                    return $"Plex has matched this file to {movie.PlexTrackedAs}; " +
                            "enter the right IMDb ID in details";
                 }
 
@@ -385,7 +385,7 @@ public sealed class MovieResultRow
                     ? "Will be added alongside the existing Plex copy (your decision)"
                     : movie.IsPlexTrackedMigration
                         ? movie.IsPlexTrackedAsDifferentMovie
-                            ? $"Will be renamed to your choice; Plex has it as {movie.PlexTrackedAs}"
+                            ? $"Will be renamed to your choice; Plex has it matched to {movie.PlexTrackedAs}"
                             : "Plex tracks this file; it will be reorganized"
                         : movie.IsAlternateVersion
                             ? "Additional edition; will be moved"

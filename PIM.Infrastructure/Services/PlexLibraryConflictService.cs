@@ -197,7 +197,7 @@ namespace PIM.Infrastructure.Services
                     ? elsewhere
                     : ConflictFor(
                         PlexLibraryConflictType.TracksThisFileAsDifferentMovie,
-                        $"Plex tracks this file as a different movie: {sourceTrackedAs}.",
+                        $"Plex has matched this file to a different movie: {sourceTrackedAs}.",
                         sourceEntry,
                         sourcePath,
                         sourceTrackedAs);

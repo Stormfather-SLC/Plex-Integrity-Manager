@@ -56,6 +56,37 @@ public sealed partial class IndexModelSafetyTests
     }
 
     [Fact]
+    public async Task ApplyDecisions_ConfirmedIdStillBlockedByPlex_SaysTheIdIsSettledAndWhatBlocksIt()
+    {
+        using var workspace = new TempWorkspace("PIM-Index-Tests");
+        var configuration = CreateConfiguration(workspace, LibraryGoal.OrganizeNewMovies);
+        var store = CreateStore(configuration);
+        var profile = CreateProfile(workspace);
+        var movie = CreateMovie(workspace, profile, LibraryGoal.OrganizeNewMovies);
+        movie.ImdbId = null;
+        movie.OwnerEnteredImdbId = "tt0443649";
+        store.SaveMovies(new List<Movie> { movie }, workspace.SourceRoot);
+
+        var model = CreateModel(
+            store,
+            configuration,
+            profile,
+            plan: new RecordingPlanService(planned => planned.RequireReview(
+                "Plex library conflict: Plex has matched this file to a different movie: Another Movie (2008).")),
+            suggestion: new NoOpSuggestionService());
+        await model.OnPostApplyDecisionsAsync(new List<QueuedDecision>
+        {
+            Change(movie, QueuedDecision.ImdbId, "tt0443649")
+        });
+
+        Assert.Equal(
+            $"Applied 1 change. tt0443649 identified '{movie.FileName}' as {movie.Title} ({movie.Year}), " +
+            "but it can't be moved yet. Plex library conflict: Plex has matched this file to a different movie: " +
+            "Another Movie (2008). Run a new dry run before live commit.",
+            model.TempData["Message"]?.ToString());
+    }
+
+    [Fact]
     public async Task ApplyDecisions_LeavesOutChangesThatNoLongerApply()
     {
         using var workspace = new TempWorkspace("PIM-Index-Tests");
