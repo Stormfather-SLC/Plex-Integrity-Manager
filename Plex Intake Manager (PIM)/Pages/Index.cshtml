@@ -1115,7 +1115,12 @@
                                                         <button type="submit" class="btn btn-outline-primary">Look Up</button>
                                                     </div>
                                                     <div class="form-text">
-                                                        PIM checks the ID with OMDb. If it doesn't match this file's title or year, you'll be asked to confirm the movie it points to.
+                                                        PIM shows which movie this ID belongs to, so you can check it before you use it.
+                                                    </div>
+                                                    <div class="imdb-lookup-result mt-2" aria-live="polite" hidden>
+                                                        <div class="imdb-lookup-text"></div>
+                                                        <div class="imdb-lookup-note text-muted"></div>
+                                                        <button type="button" class="btn btn-sm btn-primary mt-1" data-use-movie hidden>Use this movie</button>
                                                     </div>
                                                 </form>
                                             }
@@ -1711,10 +1716,18 @@
             return document.querySelector(`.movie-results-row[data-movie-id="${movieId}"]`);
         }
 
+        function movieName(movie) {
+            return `${movie.title} (${movie.year ?? "year unknown"})`;
+        }
+
         function describeChange(change) {
-            return change.kind === "imdb"
-                ? `Use IMDb ID ${change.value}`
-                : change.label;
+            if (change.kind !== "imdb") {
+                return change.label;
+            }
+
+            return change.confirmed
+                ? `Use ${movieName(change.confirmed)}, ${change.value}`
+                : `Use IMDb ID ${change.value}`;
         }
 
         function savePendingChanges() {
@@ -1757,12 +1770,12 @@
         }
 
         // One waiting change per movie: a later choice replaces an earlier one.
-        function queueChange(movieId, kind, label, value) {
+        function queueChange(movieId, kind, label, value, confirmed) {
             if (!movieId || !kind) {
                 return;
             }
 
-            pendingChanges.set(movieId, { movieId: movieId, kind: kind, label: label, value: value ?? null });
+            pendingChanges.set(movieId, { movieId: movieId, kind: kind, label: label, value: value ?? null, confirmed: confirmed ?? null });
             showPendingChange(movieId);
             savePendingChanges();
             refreshPendingBar();
@@ -1792,7 +1805,8 @@
             });
 
             Array.from(pendingChanges.values()).forEach(function (change, index) {
-                [["MovieId", change.movieId], ["Kind", change.kind], ["Value", change.value ?? ""]]
+                [["MovieId", change.movieId], ["Kind", change.kind], ["Value", change.value ?? ""],
+                 ["ConfirmedTitle", change.confirmed?.title ?? ""], ["ConfirmedYear", change.confirmed?.year ?? ""]]
                     .forEach(function ([name, value]) {
                         const field = document.createElement("input");
                         field.type = "hidden";
@@ -1843,6 +1857,68 @@
         savePendingChanges();
         refreshPendingBar();
 
+        // Look Up answers right away and changes nothing. "Use this movie"
+        // then adds the movie that was shown to the waiting changes.
+        async function lookUpImdbId(form) {
+            const input = form.querySelector('input[name="imdbId"]');
+            const button = form.querySelector('button[type="submit"]');
+            const result = form.querySelector(".imdb-lookup-result");
+            const text = result.querySelector(".imdb-lookup-text");
+            const note = result.querySelector(".imdb-lookup-note");
+            const use = result.querySelector("[data-use-movie]");
+            const asked = input.value;
+            let answer;
+
+            button.disabled = true;
+            result.hidden = false;
+            text.textContent = "Looking up...";
+            note.textContent = "";
+            use.hidden = true;
+
+            try {
+                const response = await fetch("?handler=LookUpImdbId", {
+                    method: "POST",
+                    body: new FormData(form)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                answer = await response.json();
+            } catch {
+                answer = { found: false, message: "PIM couldn't look that up. Try again." };
+            } finally {
+                button.disabled = false;
+            }
+
+            // The ID was edited while waiting: this answer is for another one.
+            if (input.value !== asked) {
+                result.hidden = true;
+                return;
+            }
+
+            text.textContent = answer.found
+                ? `${answer.imdbId} is ${movieName(answer)}.`
+                : answer.message;
+            note.textContent = answer.found ? answer.message : "";
+            use.hidden = !answer.found;
+            use.onclick = function () {
+                queueChange(
+                    form.querySelector('input[name="movieId"]').value,
+                    "imdb",
+                    "IMDb ID",
+                    answer.imdbId,
+                    { title: answer.title, year: answer.year });
+            };
+        }
+
+        document.querySelectorAll('form[data-decision="imdb"]').forEach(function (form) {
+            form.querySelector('input[name="imdbId"]').addEventListener("input", function () {
+                form.querySelector(".imdb-lookup-result").hidden = true;
+            });
+        });
+
         // A row choice joins the waiting changes instead of posting. Other
         // forms (Apply changes) post, and the page then returns to the same
         // place with the same details open.
@@ -1889,13 +1965,16 @@
 
                 if (form.dataset.decision) {
                     event.preventDefault();
-                    const value = form.querySelector('input[name="imdbId"]')?.value.trim();
+
+                    if (form.dataset.decision === "imdb") {
+                        lookUpImdbId(form);
+                        return;
+                    }
 
                     queueChange(
                         form.querySelector('input[name="movieId"]')?.value,
                         form.dataset.decision,
-                        form.querySelector('button[type="submit"]')?.textContent.trim(),
-                        value);
+                        form.querySelector('button[type="submit"]')?.textContent.trim());
                     return;
                 }
 
