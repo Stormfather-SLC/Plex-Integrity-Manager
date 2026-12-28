@@ -1031,7 +1031,7 @@
                                                                 ? "Possible duplicate: you chose to add it"
                                                                 : movie.IsPlexTrackedMigration
                                                                     ? movie.IsPlexTrackedAsDifferentMovie
-                                                                        ? "Plex has a different match: your IMDb ID is used"
+                                                                        ? "Plex matched this file to a different movie: your IMDb ID is used"
                                                                         : "Plex tracks this file"
                                                                     : "Plex library conflict")
                                                     </div>
@@ -1098,7 +1098,7 @@
                                                     <input type="hidden" name="ShowOnlyRecommended" value="@recommendedValue" />
                                                     <label class="form-label mb-1" for="imdb-@movie.Id">
                                                         @(movie.IsPlexTrackedAsDifferentMovie && !movie.HasMetadataReviewReason
-                                                            ? $"PIM has this as {movie.ImdbId}, but Plex disagrees. Enter the right IMDb ID:"
+                                                            ? $"PIM has this as {movie.ImdbId}, but Plex matched it to a different movie. Enter the right IMDb ID:"
                                                             : movie.HasMetadataSuggestion
                                                                 ? "Not the right movie? Enter its IMDb ID:"
                                                                 : "Know the movie? Enter its IMDb ID:")

@@ -80,6 +80,9 @@ public sealed class ConfirmedImdbIdOverridesPlexTests : IDisposable
 
         Assert.True(movie.HasPlexLibraryConflict);
         Assert.False(movie.ApprovedForCommit);
+        Assert.Contains(
+            "Plex has matched this file to a different movie: Journey to 10,000 BC (2008), tt1203519.",
+            movie.PlexLibraryConflictReason);
         Assert.Contains("Reorganize / Migrate", movie.PlexLibraryConflictReason);
     }
 
