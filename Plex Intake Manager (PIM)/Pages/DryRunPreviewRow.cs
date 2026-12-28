@@ -119,6 +119,9 @@ public sealed class DryRunPreviewRow
         {
             "move" when item.IsPlexDuplicateAccepted =>
                 "Added alongside the existing Plex copy (your decision)",
+            "move" when item.IsPlexTrackedMigration &&
+                        !string.IsNullOrWhiteSpace(item.PlexTrackedAs) =>
+                $"Plex has this file as {item.PlexTrackedAs}; you confirmed {item.ParsedTitle} ({item.ParsedYear})",
             "move" when item.IsPlexTrackedMigration =>
                 "Plex tracks this file; it will be reorganized",
             "move" when item.IsAlternateVersion =>

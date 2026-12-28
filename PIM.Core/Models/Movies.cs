@@ -279,6 +279,15 @@ namespace PIM.Core.Models
 
         public string? PlexTrackedMigrationReason { get; set; }
 
+        /// <summary>
+        /// The different movie Plex has this exact file matched to, or null.
+        /// Set by conflict detection on every plan rebuild.
+        /// </summary>
+        public string? PlexTrackedAs { get; set; }
+
+        public bool IsPlexTrackedAsDifferentMovie =>
+            !string.IsNullOrWhiteSpace(PlexTrackedAs);
+
         // =========================================================
         // Error System
         // =========================================================
@@ -307,6 +316,28 @@ namespace PIM.Core.Models
         public int? Year { get; set; }
 
         public string? ImdbId { get; set; }
+
+        /// <summary>
+        /// The IMDb ID the owner entered for this file. The ID is recorded,
+        /// not just a flag, so the decision lapses by itself if the movie's
+        /// IMDb ID ever changes. An ID read from a file name never sets this.
+        /// </summary>
+        public string? OwnerEnteredImdbId { get; set; }
+
+        /// <summary>
+        /// The owner entered this IMDb ID, OMDb resolved it, and nothing about
+        /// the movie's identity is still open. Only then does it outrank a
+        /// different match Plex has for this same file.
+        /// </summary>
+        public bool IsImdbIdConfirmedByOwner =>
+            !string.IsNullOrWhiteSpace(OwnerEnteredImdbId) &&
+            string.Equals(
+                OwnerEnteredImdbId,
+                ImdbId,
+                StringComparison.OrdinalIgnoreCase) &&
+            MetadataFetched &&
+            !HasMetadataReviewReason &&
+            !HasError;
 
         /// <summary>
         /// OMDb Rated value used by the MPA Rating organization level.
@@ -383,11 +414,17 @@ namespace PIM.Core.Models
             FileIdentityYear.HasValue;
 
         /// <summary>
-        /// Manual IMDb ID entry is offered only while identity is unresolved.
+        /// Manual IMDb ID entry is offered only while identity is unresolved,
+        /// or while Plex has this file as a different movie and the owner has
+        /// not yet said which is right.
         /// </summary>
         public bool CanEnterImdbId =>
             !HasError &&
-            (HasMetadataReviewReason || string.IsNullOrWhiteSpace(ImdbId));
+            (HasMetadataReviewReason ||
+             string.IsNullOrWhiteSpace(ImdbId) ||
+             (IsPlexTrackedAsDifferentMovie &&
+              HasPlexLibraryConflict &&
+              !IsImdbIdConfirmedByOwner));
 
         public double? MatchConfidence { get; set; }
 

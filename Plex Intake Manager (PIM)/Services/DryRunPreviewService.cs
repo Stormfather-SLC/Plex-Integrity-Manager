@@ -86,7 +86,8 @@ public class DryRunPreviewService : IDryRunPreviewService
             NeedsPlexDuplicateDecision = movie.NeedsPlexDuplicateDecision,
             IsPlexDuplicateAccepted = movie.IsPlexDuplicateAccepted,
             IsPlexTrackedMigration = movie.IsPlexTrackedMigration,
-            PlexTrackedMigrationReason = movie.PlexTrackedMigrationReason ?? string.Empty
+            PlexTrackedMigrationReason = movie.PlexTrackedMigrationReason ?? string.Empty,
+            PlexTrackedAs = movie.PlexTrackedAs
         };
 
         if (movie.NeedsReview)

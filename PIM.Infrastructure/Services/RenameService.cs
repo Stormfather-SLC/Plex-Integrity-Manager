@@ -1064,6 +1064,12 @@ namespace PIM.Infrastructure.Services
                     $"User chose to add this alongside the existing Plex copy at {movie.ExistingPlexLibraryPath}");
             }
 
+            if (movie.IsPlexTrackedAsDifferentMovie && movie.IsImdbIdConfirmedByOwner)
+            {
+                decisions.Add(
+                    $"User entered IMDb ID {movie.ImdbId} for this file, which Plex has as {movie.PlexTrackedAs}");
+            }
+
             if (movie.IsManuallyKept)
                 decisions.Add("User chose this file as the copy to keep");
 

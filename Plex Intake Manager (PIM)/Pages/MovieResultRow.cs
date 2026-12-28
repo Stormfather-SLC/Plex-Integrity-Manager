@@ -372,13 +372,21 @@ public sealed class MovieResultRow
                 if (movie.HasSuspiciousFileNameReview && reasons.Count == 1)
                     return "Unusually long file name; check it and confirm";
 
+                if (movie.IsPlexTrackedAsDifferentMovie && movie.CanEnterImdbId)
+                {
+                    return $"Plex has this file as {movie.PlexTrackedAs}; " +
+                           "enter the right IMDb ID in details";
+                }
+
                 return reasons.FirstOrDefault() ?? "Needs review";
 
             case MovieResultState.Ready:
                 var ready = movie.IsPlexDuplicateAccepted
                     ? "Will be added alongside the existing Plex copy (your decision)"
                     : movie.IsPlexTrackedMigration
-                        ? "Plex tracks this file; it will be reorganized"
+                        ? movie.IsPlexTrackedAsDifferentMovie
+                            ? $"Will be renamed to your choice; Plex has it as {movie.PlexTrackedAs}"
+                            : "Plex tracks this file; it will be reorganized"
                         : movie.IsAlternateVersion
                             ? "Additional edition; will be moved"
                             : movie.KeepRecommended

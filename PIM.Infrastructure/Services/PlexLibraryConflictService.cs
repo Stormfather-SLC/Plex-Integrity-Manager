@@ -166,32 +166,82 @@ namespace PIM.Infrastructure.Services
 
             if (sourceEntry != null)
             {
-                return IdentityMatches(movieImdbId, movieTitle, movie.Year, sourceEntry)
-                    ? ConflictFor(
+                if (IdentityMatches(movieImdbId, movieTitle, movie.Year, sourceEntry))
+                {
+                    return ConflictFor(
                         PlexLibraryConflictType.TracksThisFile,
                         $"Plex already tracks this exact file as {FormatIdentity(sourceEntry)}.",
                         sourceEntry,
-                        sourcePath)
-                    : ConflictFor(
-                        PlexLibraryConflictType.LibraryMismatch,
-                        $"Plex tracks this file as a different movie: {FormatIdentity(sourceEntry)}.",
-                        sourceEntry,
                         sourcePath);
+                }
+
+                // Plex has it as another movie. Once the owner has confirmed the
+                // identity, Plex's entry for this file no longer answers whether
+                // the library already has the right movie as another file, so
+                // that is still checked and takes precedence.
+                var sourceTrackedAs = string.IsNullOrWhiteSpace(sourceEntry.ImdbId)
+                    ? FormatIdentity(sourceEntry)
+                    : $"{FormatIdentity(sourceEntry)}, {sourceEntry.ImdbId}";
+                var elsewhere = movie.IsImdbIdConfirmedByOwner
+                    ? FindMovieElsewhere(
+                        movie,
+                        targetPath,
+                        movieImdbId,
+                        movieTitle,
+                        movieEdition,
+                        sourceEntry,
+                        sourceTrackedAs)
+                    : PlexLibraryConflictResult.NoConflict();
+
+                return elsewhere.HasConflict
+                    ? elsewhere
+                    : ConflictFor(
+                        PlexLibraryConflictType.TracksThisFileAsDifferentMovie,
+                        $"Plex tracks this file as a different movie: {sourceTrackedAs}.",
+                        sourceEntry,
+                        sourcePath,
+                        sourceTrackedAs);
             }
 
+            return FindMovieElsewhere(
+                movie,
+                targetPath,
+                movieImdbId,
+                movieTitle,
+                movieEdition);
+        }
+
+        /// <summary>
+        /// Looks for the movie as a different file than the one being checked.
+        /// </summary>
+        /// <param name="sourceEntry">
+        /// The entry Plex wrongly has this very file under; it is not another copy.
+        /// </param>
+        private PlexLibraryConflictResult FindMovieElsewhere(
+            Movie movie,
+            string? targetPath,
+            string? movieImdbId,
+            string? movieTitle,
+            string movieEdition,
+            PlexLibraryEntry? sourceEntry = null,
+            string? sourceTrackedAs = null)
+        {
             var imdbMatches = string.IsNullOrWhiteSpace(movieImdbId)
                 ? new List<PlexLibraryEntry>()
                 : _libraryEntries
-                    .Where(entry => string.Equals(
-                        entry.ImdbId,
-                        movieImdbId,
-                        StringComparison.OrdinalIgnoreCase))
+                    .Where(entry =>
+                        !ReferenceEquals(entry, sourceEntry) &&
+                        string.Equals(
+                            entry.ImdbId,
+                            movieImdbId,
+                            StringComparison.OrdinalIgnoreCase))
                     .ToList();
 
             var titleYearMatches = string.IsNullOrWhiteSpace(movieTitle) || movie.Year == null
                 ? new List<PlexLibraryEntry>()
                 : _libraryEntries
                     .Where(entry =>
+                        !ReferenceEquals(entry, sourceEntry) &&
                         entry.Year == movie.Year &&
                         string.Equals(
                             entry.NormalizedTitle,
@@ -229,7 +279,8 @@ namespace PIM.Infrastructure.Services
                         return ConflictFor(
                             PlexLibraryConflictType.SameImdbIdDifferentPath,
                             $"Plex already contains IMDb {movieImdbId} with the same edition at a different path.",
-                            sameEdition);
+                            sameEdition,
+                            sourceTrackedAs: sourceTrackedAs);
                     }
 
                     var alternateEdition = imdbMatchesElsewhere[0];
@@ -237,7 +288,8 @@ namespace PIM.Infrastructure.Services
                     return ConflictFor(
                         PlexLibraryConflictType.ExistingAlternateVersion,
                         $"Plex already contains IMDb {movieImdbId} as another edition ({FormatEdition(alternateEdition.EditionKey)}).",
-                        alternateEdition);
+                        alternateEdition,
+                        sourceTrackedAs: sourceTrackedAs);
                 }
             }
 
@@ -256,13 +308,15 @@ namespace PIM.Infrastructure.Services
                     return ConflictFor(
                         PlexLibraryConflictType.LibraryMismatch,
                         $"Plex contains the same title and year but with a different IMDb ID ({titleYearMatch.ImdbId}).",
-                        titleYearMatch);
+                        titleYearMatch,
+                        sourceTrackedAs: sourceTrackedAs);
                 }
 
                 return ConflictFor(
                     PlexLibraryConflictType.SameTitleYearDifferentPath,
                     "Plex already contains the same title and year at a different path.",
-                    titleYearMatch);
+                    titleYearMatch,
+                    sourceTrackedAs: sourceTrackedAs);
             }
 
             return PlexLibraryConflictResult.NoConflict();
@@ -643,7 +697,8 @@ namespace PIM.Infrastructure.Services
             PlexLibraryConflictType conflictType,
             string message,
             PlexLibraryEntry entry,
-            string? preferredPath = null)
+            string? preferredPath = null,
+            string? sourceTrackedAs = null)
         {
             var file = entry.Files.FirstOrDefault(candidate => string.Equals(
                            candidate.Path,
@@ -656,7 +711,8 @@ namespace PIM.Infrastructure.Services
                 message,
                 file?.Path ?? $"Plex library item: {FormatIdentity(entry)}",
                 file?.Resolution,
-                file?.SizeBytes);
+                file?.SizeBytes,
+                sourceTrackedAs);
         }
 
         private static string FormatIdentity(PlexLibraryEntry entry)

@@ -88,6 +88,7 @@ public sealed class MetadataSuggestionService : IMetadataSuggestionService
         movie.ClearMetadataReviewReasons();
         movie.FileIdentityKeptForImdbId = null;
         movie.ImdbId = normalizedImdbId;
+        movie.OwnerEnteredImdbId = normalizedImdbId;
         movie.MetadataFetched = false;
         movie.MetadataMatchedByImdbId = false;
         movie.ApprovedForCommit = false;

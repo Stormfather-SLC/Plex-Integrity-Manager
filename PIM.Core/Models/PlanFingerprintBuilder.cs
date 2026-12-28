@@ -40,6 +40,7 @@ public static class PlanFingerprintBuilder
                 movie.IsManuallyKept,
                 movie.FileNameConfirmed,
                 movie.FileIdentityKeptForImdbId ?? string.Empty,
+                movie.OwnerEnteredImdbId ?? string.Empty,
                 movie.HasDestinationConflict,
                 movie.DestinationConflictReason ?? string.Empty,
                 movie.ExistingDestinationPath ?? string.Empty,
@@ -47,6 +48,7 @@ public static class PlanFingerprintBuilder
                 movie.PlexLibraryConflictReason ?? string.Empty,
                 movie.ExistingPlexLibraryPath ?? string.Empty,
                 movie.IsPlexTrackedMigration,
+                movie.PlexTrackedAs ?? string.Empty,
                 movie.IsPossiblePlexDuplicate,
                 movie.PlexDuplicateAcceptedPath ?? string.Empty,
                 movie.PlannedLibraryGoal?.ToString() ?? string.Empty));

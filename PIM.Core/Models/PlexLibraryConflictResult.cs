@@ -13,7 +13,13 @@
         /// Plex already tracks this exact source file (same path and identity).
         /// Moving it reorganizes the file Plex knows rather than adding a copy.
         /// </summary>
-        TracksThisFile
+        TracksThisFile,
+
+        /// <summary>
+        /// Plex tracks this exact source file but has it matched to a different
+        /// movie. A hard stop unless the owner entered this movie's IMDb ID.
+        /// </summary>
+        TracksThisFileAsDifferentMovie
     }
 
     public sealed class PlexLibraryConflictResult
@@ -37,6 +43,13 @@
 
         public string? ExistingPath { get; init; }
 
+        /// <summary>
+        /// The different movie Plex has this exact source file matched to, or
+        /// null when Plex does not track the file or agrees about it. Also set
+        /// on a possible duplicate, when both are true.
+        /// </summary>
+        public string? SourceTrackedAs { get; init; }
+
         /// <summary>Plex's reported resolution for the existing copy, if known.</summary>
         public string? ExistingResolution { get; init; }
 
@@ -56,7 +69,8 @@
             string message,
             string? existingPath = null,
             string? existingResolution = null,
-            long? existingSizeBytes = null)
+            long? existingSizeBytes = null,
+            string? sourceTrackedAs = null)
         {
             return new PlexLibraryConflictResult
             {
@@ -64,7 +78,8 @@
                 Message = message,
                 ExistingPath = existingPath,
                 ExistingResolution = existingResolution,
-                ExistingSizeBytes = existingSizeBytes
+                ExistingSizeBytes = existingSizeBytes,
+                SourceTrackedAs = sourceTrackedAs
             };
         }
     }

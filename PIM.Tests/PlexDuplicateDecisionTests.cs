@@ -138,7 +138,7 @@ public sealed class PlexDuplicateDecisionTests
 
         var result = service.Check(movie);
 
-        Assert.Equal(PlexLibraryConflictType.LibraryMismatch, result.ConflictType);
+        Assert.Equal(PlexLibraryConflictType.TracksThisFileAsDifferentMovie, result.ConflictType);
         Assert.False(result.IsPossibleDuplicate);
     }
 

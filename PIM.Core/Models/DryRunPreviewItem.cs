@@ -88,6 +88,9 @@ public class DryRunPreviewItem
 
     public string PlexTrackedMigrationReason { get; set; } = string.Empty;
 
+    /// <summary>The different movie Plex has this file matched to, if any.</summary>
+    public string? PlexTrackedAs { get; set; }
+
     public bool HasAnyConflict =>
         HasDestinationConflict || HasPlexLibraryConflict;
 
