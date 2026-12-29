@@ -1723,6 +1723,12 @@ namespace PIM.Web.Pages
                 if (!Enum.IsDefined(LibraryGoal))
                     throw new InvalidOperationException("A valid workflow is required.");
 
+                if (!LibraryGoalSettings.IsAvailable(LibraryGoal))
+                {
+                    throw new InvalidOperationException(
+                        $"{LibraryGoalSettings.GetDisplayName(LibraryGoal)} is future work and is not available yet. Choose another workflow.");
+                }
+
                 var delayMs = _config.GetValue<int>(
                     "PIM:MetadataDelayMs",
                     DefaultMetadataDelayMs);

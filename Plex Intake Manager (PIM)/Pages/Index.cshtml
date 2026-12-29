@@ -116,9 +116,11 @@
                            class="form-check-input"
                            type="radio"
                            id="libraryGoalConsolidation"
-                           value="@PIM.Core.Models.LibraryGoal.Consolidation" />
+                           value="@PIM.Core.Models.LibraryGoal.Consolidation"
+                           disabled />
                     <label class="form-check-label" for="libraryGoalConsolidation">
-                        <strong>Consolidate &amp; Save Space</strong><br />
+                        <strong>Consolidate &amp; Save Space</strong>
+                        <span class="badge bg-secondary ms-1">Future Work</span><br />
                         <span class="text-muted">
                             @PIM.Core.Models.LibraryGoalSettings.GetDescription(PIM.Core.Models.LibraryGoal.Consolidation)
                         </span>
