@@ -11,13 +11,20 @@ public enum LibraryGoal
 
 public static class LibraryGoalSettings
 {
+    /// <summary>
+    /// Consolidate &amp; Save Space is future work: it is shown but cannot be
+    /// selected, saved, or loaded from older settings.
+    /// </summary>
+    public static bool IsAvailable(LibraryGoal goal) =>
+        Enum.IsDefined(goal) && goal != LibraryGoal.Consolidation;
+
     public static LibraryGoal Parse(string? value)
     {
         return Enum.TryParse<LibraryGoal>(
                    value,
                    ignoreCase: true,
                    out var parsed) &&
-               Enum.IsDefined(parsed)
+               IsAvailable(parsed)
             ? parsed
             : LibraryGoal.OrganizeNewMovies;
     }

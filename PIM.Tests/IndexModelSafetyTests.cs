@@ -150,6 +150,56 @@ public sealed partial class IndexModelSafetyTests
     }
 
     [Fact]
+    public void SaveSettings_RefusesTheFutureWorkConsolidationWorkflow()
+    {
+        using var workspace = new TempWorkspace("PIM-Index-Tests");
+        var settingsDirectory = Path.Combine(workspace.Root, "Settings");
+        var configuration = CreateConfiguration(workspace, LibraryGoal.OrganizeNewMovies);
+        configuration[UserSettingsLocation.ConfigurationKey] = settingsDirectory;
+        var profile = CreateProfile(workspace);
+        var originalDestination = profile.DestinationRoot;
+        var model = CreateModel(CreateStore(configuration), configuration, profile);
+        model.ScanPath = workspace.SourceRoot;
+        model.OutputPath = Path.Combine(workspace.Root, "New Destination");
+        model.LibraryGoal = LibraryGoal.Consolidation;
+
+        model.OnPostSaveSettings();
+
+        Assert.False(Directory.Exists(settingsDirectory));
+        Assert.Equal(originalDestination, profile.DestinationRoot);
+        Assert.Equal(LibraryGoal.OrganizeNewMovies.ToString(), configuration["PIM:LibraryGoal"]);
+    }
+
+    [Fact]
+    public async Task OlderConsolidationSetting_LoadsAsOrganizeNewMovies_AndDropsTheOldApproval()
+    {
+        using var workspace = new TempWorkspace("PIM-Index-Tests");
+        var configuration = CreateConfiguration(workspace, LibraryGoal.Consolidation);
+        var store = CreateStore(configuration);
+        var profile = CreateProfile(workspace);
+        var movie = CreateMovie(workspace, profile, LibraryGoal.Consolidation);
+        var movies = new List<Movie> { movie };
+        store.SaveMovies(movies, workspace.SourceRoot);
+        store.SaveDryRun(
+            new DryRunPreviewResult { LibraryGoal = LibraryGoal.Consolidation },
+            new DryRunApproval(
+                profile.Id,
+                profile.Revision,
+                LibraryGoal.Consolidation,
+                PlanFingerprintBuilder.Build(movies, profile, LibraryGoal.Consolidation),
+                DateTime.UtcNow));
+        Assert.NotNull(store.GetDryRunApproval());
+        var plan = new RecordingPlanService();
+        var model = CreateModel(store, configuration, profile, plan: plan);
+
+        await model.OnGetAsync();
+
+        Assert.Equal(LibraryGoal.OrganizeNewMovies, model.LibraryGoal);
+        Assert.Equal(1, plan.CallCount);
+        Assert.Null(store.GetDryRunApproval());
+    }
+
+    [Fact]
     public async Task MovieList_ShowsErrorsThenNeedsReviewBeforeReadyMovies()
     {
         using var workspace = new TempWorkspace("PIM-Index-Tests");

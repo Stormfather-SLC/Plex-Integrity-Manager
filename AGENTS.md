@@ -190,4 +190,8 @@ If a proposed improvement belongs to a later roadmap stage:
 - record/recommend it as future work when useful;
 - but do not implement it unless explicitly requested.
 
+Recorded future work:
+
+- Consolidate & Save Space: disabled by the owner on 2026-12-29 and labelled "Future Work" in the UI. `LibraryGoalSettings.IsAvailable` keeps it from being saved or loaded from older settings. Do not enable it unless the owner asks.
+
 For MVP, prefer the smallest design that makes PIM safer, clearer, and more trustworthy.

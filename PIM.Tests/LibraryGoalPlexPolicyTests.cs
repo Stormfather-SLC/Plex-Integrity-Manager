@@ -14,7 +14,7 @@ public sealed class LibraryGoalPlexPolicyTests
         @"G:\[PLEX]\Movies\Policy Movie\Policy Movie (2024) {imdb-tt1234567}.mkv";
 
     [Fact]
-    public void LibraryGoal_DefaultsToOrganizeNewMovies_AndPreservesLegacyMappings()
+    public void LibraryGoal_DefaultsToOrganizeNewMovies_AndIgnoresUnavailableWorkflows()
     {
         Assert.Equal(
             LibraryGoal.OrganizeNewMovies,
@@ -26,8 +26,11 @@ public sealed class LibraryGoalPlexPolicyTests
             LibraryGoal.OrganizeNewMovies,
             new DryRunPreviewResult().LibraryGoal);
         Assert.Equal(
-            LibraryGoal.Consolidation,
+            LibraryGoal.OrganizeNewMovies,
             LibraryGoalSettings.Parse("Consolidation"));
+        Assert.Equal(
+            LibraryGoal.OrganizeNewMovies,
+            LibraryGoalSettings.Parse("0"));
         Assert.Equal(
             LibraryGoal.ReorganizationMigration,
             LibraryGoalSettings.Parse("ReorganizationMigration"));
